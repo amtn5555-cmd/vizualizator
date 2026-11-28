@@ -234,6 +234,18 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 .restart{width:34px;justify-content:center;padding:0;font-size:15px}
 @media (max-width:480px){.vbtn{width:34px;justify-content:center;padding:0;font-size:15px}.mode{padding:0 10px;font-size:12px}}
 .scheme svg{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #ece4da;margin-top:6px}
+#pvzOv{position:fixed;inset:0;z-index:9999;background:#1d1b19;color:#f3eee8;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 12px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center}
+#pvzOv .pvz-bar{position:sticky;top:0;width:100%;max-width:720px;display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 0 10px;background:#1d1b19;z-index:1}
+#pvzOv .pvz-x{width:36px;height:36px;border-radius:50%;border:0;background:#3a3531;color:#fff;font-size:18px;cursor:pointer}
+#pvzOv .pvz-stage{position:relative;border-radius:12px;overflow:hidden;background:#000;line-height:0}
+#pvzOv canvas{display:block}
+#pvzOv .pvz-hud{position:absolute;left:0;right:0;bottom:0;padding:8px 10px;font-size:12.5px;line-height:1.35;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.65));color:#fff}
+#pvzOv .pvz-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px;max-width:720px}
+#pvzOv .pvz-s,#pvzOv .pvz-b{border:1px solid #4a443f;background:#2a2724;color:#f3eee8;border-radius:999px;padding:7px 12px;font-size:13.5px;cursor:pointer}
+#pvzOv .pvz-s.on{background:#e2684a;border-color:#e2684a}
+#pvzOv .pvz-note{max-width:560px;font-size:13px;color:#bdb3a8;text-align:center;margin:12px 4px 0;line-height:1.4}
+#pvzOv .pvz-ok{margin-top:12px;border:0;background:#3f9d6b;color:#fff;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:600;cursor:pointer}
+#pvzOv .pvz-ok:disabled{opacity:.7}
 </style>
 </head>
 <body>
@@ -785,7 +797,7 @@ function stageRecord(i){
   const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
   if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
   const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===5?['scheme','keyframe']:[];
-  if(i===5 && live.previzOk) h+=`<div class="rec"><b>✅ Պրևիզը հաստատված է</b></div>`;
+  if(i===5 && pvzScheme()) h+=`<div class="rec"><b>🎬 Պրևիզ ${live.previzOk?'· հաստատված ✅':''}</b><button type="button" class="scr-btn" onclick="closeSheet();openPreviz()">▶️ Բացել պրևիզը</button></div>`;
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
   return h;
@@ -953,12 +965,175 @@ function schemeCard(sc, n){
 }
 async function addScheme(sc, id){
   if(!sc || !sc.show || !((sc.points||[]).length || (sc.cameras||[]).length)) return;
-  const subject=(String(sc.scene||'').trim()||'Տեսարան').slice(0,40);
+  const subject=schemeSubject(sc);
   const n=(live.assets||[]).filter(a=>a.kind==='scheme'&&a.subject===subject).length+1;
   const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(schemeSvg(sc));
-  live.assets.push({kind:'scheme', subject, url, approved:false, t:Date.now()});
+  live.assets.push({kind:'scheme', subject, url, data:sc, approved:false, t:Date.now()});
   await card(schemeCard(sc, n), id);
 }
+/* ===== 3D-превиз прямо в браузере: строится по утверждённой мизансцене (серые фигуры, камеры по планам, время по секундам) ===== */
+let THREE_=null, PVZ=null;
+async function loadThree(){ if(!THREE_) THREE_=await import('./vendor/three.module.min.js'); return THREE_; }
+function schemeSubject(sc){ return (String(sc&&sc.scene||'').trim()||'Տեսարան').slice(0,40); }
+function schemeData(a){
+  if(!a) return null; if(a.data) return a.data;
+  const same=(live.assets||[]).filter(x=>x.kind==='scheme'&&x.subject===a.subject), idx=same.indexOf(a);
+  const list=(live.turns||[]).filter(t=>t&&t.scheme&&t.scheme.show&&schemeSubject(t.scheme)===a.subject).map(t=>t.scheme);
+  return list[idx] || list[list.length-1] || null;
+}
+function pvzScheme(){ const ap=(live.assets||[]).filter(a=>a.approved&&a.kind==='scheme'); const a=ap[ap.length-1]; return a?{a, sc:schemeData(a)}:null; }
+function pvzTimeline(sc){
+  const num=v=>{ v=Number(v); return isFinite(v)?v:0; };
+  const W=Math.max(.2,num(sc.width_m)||6), D=Math.max(.2,num(sc.depth_m)||6), big=Math.max(W,D);
+  const cams=(sc.cameras||[]).filter(c=>c);
+  let shots=(sc.shots||[]).filter(s=>s);
+  if(!shots.length) shots=cams.map((c,i)=>({n:String(c.n||i+1), sec:4, text:''}));
+  let t0=0;
+  const sh=shots.map((s,i)=>{ const sec=Math.max(1,num(s.sec)||3);
+    const cam=cams.find(c=>String(c.n||'').split(/[^0-9]+/).filter(Boolean).includes(String(s.n).replace(/[^0-9]/g,''))) || cams[i] || cams[0] || {x:W/2,y:0.2,dir:0,fov:50,to_x:W/2,to_y:0.2};
+    const o={n:String(s.n), sec, text:String(s.text||''), marks:String(s.marks||''), cam, t0}; t0+=sec; return o; });
+  const heroes=[...new Set((sc.points||[]).map(p=>p.hero))].map(h=>{
+    const pts=(sc.points||[]).filter(p=>p.hero===h);
+    const hh=num(pts.find(p=>num(p.h)>0)?.h) || (big>=2.5?1.75:Math.max(.01,big*.04));
+    return {name:h, pts, h:hh};
+  });
+  return {W,D,big,shots:sh,total:t0,heroes,objects:(sc.objects||[]).filter(o=>o)};
+}
+function pvzHeroAt(TL, hero, t){
+  const pts=hero.pts; if(!pts.length) return null;
+  const P=p=>({x:Number(p.x)||0, y:Number(p.y)||0, face:Number(p.face)||0});
+  const si=Math.max(0,TL.shots.findIndex(s=>t>=s.t0 && t<s.t0+s.sec)), s=TL.shots[si]||TL.shots[0];
+  let seq=null, k=0;
+  if(s && s.marks){ const ms=s.marks.split(/[^Ա-ևA-Za-z0-9]+/).filter(Boolean); const m=ms.map(x=>pts.find(p=>String(p.mark).trim()===x)).filter(Boolean); if(m.length){ seq=m; k=s.sec?(t-s.t0)/s.sec:0; } }
+  if(!seq){ seq=pts; k=TL.total?t/TL.total:0; }
+  seq=seq.map(P);
+  if(seq.length===1) return {...seq[0], moving:false};
+  k=Math.max(0,Math.min(1,k)); const f=k*(seq.length-1), i=Math.min(seq.length-2,Math.floor(f)), u=f-i, a=seq[i], b=seq[i+1];
+  const e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+  const dx=b.x-a.x, dy=b.y-a.y, moving=Math.hypot(dx,dy)>1e-3 && u>0.02 && u<0.98;
+  return {x:a.x+dx*e, y:a.y+dy*e, face: moving ? Math.atan2(dx,dy)*180/Math.PI : (u<.5?a.face:b.face), moving};
+}
+function pvzObjH(o, TL){
+  const n=Number(o.h); if(n>0) return n;
+  const L=String(o.label||'').toLowerCase(), w=Number(o.w)||.5, d=Number(o.d)||.5;
+  if(TL.big>=2.5){ if(/պատ(?!ուհ)/.test(L)) return 2.7; if(/դուռ|դռ/.test(L)) return 2.1; if(/պատուհ/.test(L)) return 2.1; if(Math.min(w,d)<.3 && Math.max(w,d)>1.2) return 2.7; }
+  return Math.max(.02, Math.min(.9, Math.min(w,d)*.8));
+}
+function pvzFigure(T, h, tint){
+  const g=new T.Group(), m=new T.MeshStandardMaterial({color:tint, roughness:.85});
+  const cap=(r,l,x,y,z)=>{ const c=new T.Mesh(new T.CapsuleGeometry(r*h,l*h,4,10),m); c.position.set(x*h,y*h,z*h); g.add(c); return c; };
+  cap(.12,.22,0,.62,0).scale.z=.65;            // корпус (сплющен спереди-назад)
+  cap(.05,.36,-.06,.25,0); cap(.05,.36,.06,.25,0);   // ноги
+  cap(.04,.3,-.17,.6,0); cap(.04,.3,.17,.6,0);       // руки
+  const head=new T.Mesh(new T.SphereGeometry(.07*h,16,12),m); head.position.set(0,.92*h,0); g.add(head);
+  const nose=new T.Mesh(new T.BoxGeometry(.03*h,.03*h,.05*h),new T.MeshStandardMaterial({color:0x555555})); nose.position.set(0,.92*h,-.075*h); g.add(nose);
+  return g;
+}
+async function pvzBuild(sc, canvas, aspect){
+  const T=await loadThree(), TL=pvzTimeline(sc);
+  const r=new T.WebGLRenderer({canvas, antialias:true, preserveDrawingBuffer:true});
+  r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  const scene=new T.Scene(); scene.background=new T.Color(0xdfe2e6);
+  scene.add(new T.HemisphereLight(0xffffff,0x8a8f99,1.6)); const sun=new T.DirectionalLight(0xffffff,1.4); sun.position.set(TL.W*.3, TL.big*2, TL.D*.8); scene.add(sun);
+  const X=x=>Number(x)||0, Z=y=>-(Number(y)||0);
+  const floor=new T.Mesh(new T.PlaneGeometry(TL.W,TL.D), new T.MeshStandardMaterial({color:0xc9ccd2, roughness:1})); floor.rotation.x=-Math.PI/2; floor.position.set(TL.W/2,0,-TL.D/2); scene.add(floor);
+  const step=TL.big>=2.5?1:(TL.big>=.5?.1:.01), cells=Math.ceil(Math.max(TL.W,TL.D)/step);
+  const grid=new T.GridHelper(cells*step, cells, 0xa9aeb6, 0xb9bec6); grid.position.set(cells*step/2,.001,-cells*step/2); scene.add(grid);
+  const objM=new T.MeshStandardMaterial({color:0xb5b0a8, roughness:.9});
+  for(const o of TL.objects){ const h=pvzObjH(o,TL), w=Math.max(.01,Number(o.w)||.3), d=Math.max(.01,Number(o.d)||.3);
+    const b=new T.Mesh(new T.BoxGeometry(w,h,d),objM); b.position.set(X(o.x),h/2,Z(o.y)); scene.add(b);
+    const ed=new T.LineSegments(new T.EdgesGeometry(b.geometry), new T.LineBasicMaterial({color:0x8d877e})); ed.position.copy(b.position); scene.add(ed); }
+  const tints=[0x9b9b9b,0x8a93a3,0x9aa38a,0xa38a9a];
+  const figs=TL.heroes.map((hr,i)=>{ const f=pvzFigure(T,hr.h,tints[i%tints.length]); scene.add(f); return f; });
+  const cam=new T.PerspectiveCamera(50, aspect, Math.max(.001,TL.big/2000), TL.big*50);
+  function setTime(t, showFigs){
+    t=Math.max(0,Math.min(TL.total-1e-3,t));
+    TL.heroes.forEach((hr,i)=>{ const p=pvzHeroAt(TL,hr,t); const f=figs[i]; f.visible=!!p && showFigs; if(p){ f.position.set(X(p.x),0,Z(p.y)); f.rotation.y=-p.face*Math.PI/180; } });
+    const si=Math.max(0,TL.shots.findIndex(s=>t>=s.t0 && t<s.t0+s.sec)), s=TL.shots[si];
+    const c=s.cam, u=Math.max(0,Math.min(1,(t-s.t0)/s.sec)), e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+    const tx=isFinite(Number(c.to_x))?Number(c.to_x):Number(c.x), ty=isFinite(Number(c.to_y))?Number(c.to_y):Number(c.y);
+    const cx=X(c.x)+(X(tx)-X(c.x))*e, cz=Z(c.y)+(Z(ty)-Z(c.y))*e;
+    const h0=(TL.heroes[0]&&TL.heroes[0].h)||1.7, cy=Number(c.z)>0?Number(c.z):h0*.85;
+    const hf=Math.max(10,Math.min(120,Number(c.fov)||50))*Math.PI/180;
+    cam.fov=2*Math.atan(Math.tan(hf/2)/aspect)*180/Math.PI; cam.aspect=aspect; cam.updateProjectionMatrix();
+    const a=(Number(c.dir)||0)*Math.PI/180, dx=Math.sin(a), dz=-Math.cos(a);
+    let dist=h0*2; const hp=TL.heroes[0]&&pvzHeroAt(TL,TL.heroes[0],t); if(hp) dist=Math.max(h0*.3, Math.hypot(X(hp.x)-cx, Z(hp.y)-cz));
+    cam.position.set(cx,cy,cz); cam.lookAt(cx+dx*dist, h0*.6, cz+dz*dist);
+    r.render(scene,cam);
+    return {si, s, local:t-s.t0};
+  }
+  return {TL, r, setTime, resize:(w,h)=>{ r.setSize(w,h,false); }};
+}
+function pvzClose(){ if(PVZ){ PVZ.stop=true; try{ PVZ.view.r.dispose(); }catch(e){} } PVZ=null; const o=document.getElementById('pvzOv'); if(o) o.remove(); }
+async function openPreviz(){
+  const got=pvzScheme();
+  if(!got || !got.sc){ sys('🎬 Պրևիզի համար նախ պետք է հաստատված միզանսցեն (սխեմա վերևից)։'); return; }
+  pvzClose();
+  const fmt=live.format||'9:16', aspect=fmt==='16:9'?16/9:9/16;
+  const ov=document.createElement('div'); ov.id='pvzOv';
+  ov.innerHTML=`<div class="pvz-bar"><b>🎬 Պրևիզ · ${esc(got.a.subject)}</b><button class="pvz-x" onclick="pvzClose()" aria-label="Փակել">✕</button></div>
+   <div class="pvz-stage"><canvas id="pvzCv"></canvas><div class="pvz-hud" id="pvzHud"></div></div>
+   <div class="pvz-row" id="pvzShots"></div>
+   <div class="pvz-row"><button class="pvz-b" id="pvzPlay">▶️ Դիտել ամբողջը</button><button class="pvz-b" id="pvzFig">👤 Ֆիգուրներով</button><button class="pvz-b" id="pvzRec">⬇️ Ներբեռնել տեսանյութը</button></div>
+   <div class="pvz-note" id="pvzNote">Մոխրագույն ֆիգուրները ցույց են տալիս, թե որտեղ է հերոսը և ուր է նայում։ Տեսախցիկները՝ ըստ հաստատված միզանսցենի։ Ինչ-որ բան այն չէ՞․ փակեք և գրեք ուղղումը՝ կուղղեմ սխեման, և պրևիզը կվերակառուցվի։</div>
+   <button class="pvz-ok" id="pvzOk">✅ Հաստատել պրևիզը</button>`;
+  document.body.appendChild(ov);
+  const cv=document.getElementById('pvzCv'), hud=document.getElementById('pvzHud');
+  const fit=()=>{ const mw=Math.min(ov.clientWidth-24, 720), mh=Math.max(220, window.innerHeight*.58); let w=mw, h=w/aspect; if(h>mh){ h=mh; w=h*aspect; } cv.style.width=w+'px'; cv.style.height=h+'px'; return [w,h]; };
+  let view; try{ view=await pvzBuild(got.sc, cv, aspect); }catch(e){ hud.textContent='⚠️ 3D-ն չբացվեց այս սարքում ('+(e&&e.message||e)+')'; return; }
+  const st={view, t:0, play:false, figs:true, stop:false, only:-1}; PVZ=st;
+  const [w,h]=fit(); view.resize(w,h);
+  const TL=view.TL, fmtT=x=>(Math.round(x*10)/10).toFixed(1);
+  const draw=()=>{ const r=view.setTime(st.t, st.figs); hud.innerHTML=`<b>Պլան ${esc(r.s.n)}</b> · ${fmtT(r.local)} / ${r.s.sec} վ${r.s.text?`<br>${esc(r.s.text)}`:''}`;
+    document.querySelectorAll('#pvzShots .pvz-s').forEach((b,i)=>b.classList.toggle('on',i===r.si)); return r; };
+  document.getElementById('pvzShots').innerHTML=TL.shots.map((s,i)=>`<button class="pvz-s" data-i="${i}">${esc(s.n)} · ${s.sec} վ</button>`).join('');
+  document.querySelectorAll('#pvzShots .pvz-s').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i; st.t=TL.shots[i].t0; st.only=i; st.play=true; loop(); });
+  let last=0;
+  function loop(){ if(st.stop) return; last=performance.now(); const tick=(now)=>{ if(st.stop||!st.play) return; st.t+=Math.min(.1,(now-last)/1000); last=now;
+      const end = st.only>=0 ? TL.shots[st.only].t0+TL.shots[st.only].sec : TL.total;
+      if(st.t>=end){ st.t=Math.max(0,end-0.001); draw(); st.play=false; if(st.onEnd){ const f=st.onEnd; st.onEnd=null; f(); } return; }
+      draw(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+  document.getElementById('pvzPlay').onclick=()=>{ st.t=0; st.only=-1; st.play=true; loop(); };
+  document.getElementById('pvzFig').onclick=(e)=>{ st.figs=!st.figs; e.target.textContent=st.figs?'👤 Ֆիգուրներով':'⬜ Մաքուր (առանց ֆիգուրների)'; draw(); };
+  document.getElementById('pvzRec').onclick=(e)=>pvzRecord(st, e.target, draw, loop);
+  document.getElementById('pvzOk').onclick=(e)=>pvzApprove(st, e.target, draw);
+  window.addEventListener('resize', ()=>{ if(PVZ===st){ const [a,b]=fit(); view.resize(a,b); draw(); } });
+  draw(); st.play=true; loop();
+}
+function pvzRecord(st, btn, draw, loop){
+  const cv=document.getElementById('pvzCv');
+  if(!cv.captureStream || typeof MediaRecorder==='undefined'){ btn.textContent='⚠️ Այս բրաուզերը չի կարող ձայնագրել'; return; }
+  const type=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+  const rec=new MediaRecorder(cv.captureStream(24), type?{mimeType:type}:{}), parts=[];
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) parts.push(e.data); };
+  rec.onstop=()=>{ const blob=new Blob(parts,{type:rec.mimeType||type||'video/webm'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+    a.download=`previz_${st.figs?'figures':'clean'}.${/mp4/.test(blob.type)?'mp4':'webm'}`; document.body.appendChild(a); a.click(); a.remove(); btn.textContent='⬇️ Ներբեռնել տեսանյութը'; btn.disabled=false; };
+  btn.textContent='⏺ Ձայնագրում եմ…'; btn.disabled=true;
+  st.t=0; st.only=-1; st.play=true; st.onEnd=()=>setTimeout(()=>rec.stop(),200); rec.start(); loop();
+}
+async function pvzApprove(st, btn, draw){
+  btn.disabled=true; btn.textContent='📸 Պահում եմ յուրաքանչյուր պլանի կադրը…';
+  st.play=false; const figs0=st.figs; st.figs=true;
+  const base=liveServer().replace(/\/$/,''), saved=[], thumbs=[];
+  for(const s of st.view.TL.shots){
+    st.t=s.t0+Math.min(.3,s.sec/3); draw();
+    const durl=document.getElementById('pvzCv').toDataURL('image/jpeg',.88); thumbs.push(durl);
+    if(!base) continue;
+    try{ const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:durl.split(',')[1]})});
+      const d=await r.json(); if(r.ok&&d.url){ const subject='Պրևիզ · պլան '+s.n; live.assets=live.assets.filter(a=>!(a.kind==='photo'&&a.subject===subject)); live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, previz:true, t:Date.now()}); saved.push('photo:'+subject); } }catch(e){}
+  }
+  st.figs=figs0; live.previzOk=true; liveSave(); pvzClose();
+  sys('✅ Պրևիզը հաստատված է'+(saved.length?` · պահված է ${saved.length} կադր՝ հենակետային կադրերի համար`:''));
+  const label='✅ Պրևիզը հաստատում եմ';
+  const extra=`<div class="thumbs">${thumbs.map(u=>`<a><img src="${u}" alt=""></a>`).join('')}</div>`;
+  if(ownHandler) ownHandler(label, extra);
+}
+function previzCard(a){
+  return `<div class="body"><span class="tag">🎬 Պրևիզ (3D) · ${esc(a.subject)}</span>
+    <div class="cap">Կառուցեցի պրևիզը հաստատված միզանսցենից՝ մոխրագույն ֆիգուրներ, տեսախցիկներն ըստ պլանների, ժամանակը՝ ըստ վայրկյանների։ Դիտեք, և եթե ամեն ինչ ճիշտ է՝ հաստատեք։</div>
+    <button type="button" class="scr-btn" onclick="openPreviz()">▶️ Բացել պրևիզը</button></div>`;
+}
+
 /* Нарисованные, но ещё не утверждённые картинки: номер внутри «вид:герой», чтобы гид понимал «утверди последнюю / вторую». */
 function draftList(){
   const n={}, out=[];
@@ -1063,6 +1238,7 @@ async function liveRender(id, p, fresh){
     await card(`<div class="body"><span class="tag">Պատմություն · տարբերակ ${live.storyV} · ${st}</span><div class="story">${md(p.story_text)}</div></div>`, id);
   }
   if(fresh && p.scheme && p.scheme.show) await addScheme(p.scheme, id);
+  if(fresh && !live.previzOk && p.stage===6){ const ps=pvzScheme(); if(ps && ps.sc && !ps.a.pvzShown){ ps.a.pvzShown=true; await card(previzCard(ps.a), id); } }
   if(fresh && p.previz_approved && !live.previzOk){ live.previzOk=true; sys('✅ Պրևիզը հաստատված է․ հիմա կարող ենք նկարել հենակետային կադրերը'); }
   if(voiceOn) await speak(p.message, id);
 }
