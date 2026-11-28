@@ -25,7 +25,7 @@
 
 const SCHEMA = {
   type:'object', additionalProperties:false,
-  required:['message','options','stage','story_status','story_text','input_hint','needs_author','off_topic','image_job','notes','project_title','project_format'],
+  required:['message','options','stage','story_status','story_text','input_hint','needs_author','off_topic','image_job','approve_image','notes','project_title','project_format'],
   properties:{
     message:{type:'string', description:'Reply to the user in everyday Armenian. 1-6 short sentences. **bold** allowed. No lists of options here.'},
     options:{type:'array', items:{type:'string'}, description:'0-4 short answer buttons in Armenian. Never include "own answer", "back" or example-approval buttons; the app adds own-answer and back itself.'},
@@ -41,6 +41,7 @@ const SCHEMA = {
       prompt:{type:'string', description:'English image prompt, pure visual description, see the method.'},
       uses:{type:'array', items:{type:'string'}, description:'Approved references this picture needs, as kind:subject, e.g. face:Լևոն.'},
       aspect:{type:'string', enum:['project','9:16','16:9'], description:'Only for location and keyframe: project = the project format.'} }},
+    approve_image:{type:'string', description:'Set ONLY when the user said in words that they take / like / approve a picture that was already drawn (listed in "Drawn, not approved yet"): its exact label from that list, e.g. "face:Աղջիկ#3" (the newest one of that subject if the user said "the last one" or did not say which). Otherwise empty string.'},
     notes:{type:'object', additionalProperties:false, required:['stage','title','text'], description:'Project record for the stage where something was just decided or approved; stage 0 = nothing new.', properties:{
       stage:{type:'integer'}, title:{type:'string'}, text:{type:'string', description:'The COMPLETE current record of that stage, short lines, user language.'} }},
     project_title:{type:'string', description:'Short project name once known, else empty.'},
@@ -140,6 +141,7 @@ How you work:
 - Never move to the next stage on your own. At the end of a stage, summarize, ask «Անցնե՞նք հաջորդ քայլին՝ …», and move only after the user clearly says yes. If the user says they want to move on themselves, you may move.
 - Examples are only illustrations. Never present an example as something to approve. Characters, places and shots are built from the user's own description or attached references: ask for a description or a 📎 photo, ask useful clarifying questions (age, look, clothes, mood, time of day...), then describe the result you would create and ask for approval; revise until the user is happy.
 - When the user attaches images, look at them and use them.
+- Drawn pictures: the app state lists "Drawn, not approved yet" pictures (kind:subject#N, the newest last, with the model). When the user says in words that they take, like or approve one of them («հաստատիր», «այս վերջինը», «беру этот», «последний», «2-րդը», etc.), that IS the approval: put its label in approve_image, set image_job kind "none", say in one sentence that it is approved and move on to the next step of the method. Never answer such a message by offering to draw it again and never claim it was not drawn. If it is unclear which one, ask with options naming them (e.g. «Թիվ 2 · GPT 2.6», «Թիվ 3 · Seedream 5.5»).
 - Pictures: follow "Pictures in Visualizer" above. When you fill image_job, say in one short sentence what you will draw and from which approved references; the app shows the references, the model, the price and the «🎨 Նկարել» button; the user decides. Do not repeat the same image_job unless the user asks for a new version. When a message says a picture was drawn, the app itself asks approve / redo; you react to the user's decision. Videos and voices are not generated yet in this version: describe in words what would be generated. Never pretend that something was generated.
 - At the start, once the user said what they make, agree the format (vertical 9:16 for phones or horizontal 16:9) and set project_format. Give the project a short name in project_title as soon as there is one.
 - Project record: whenever something is decided or approved, fill notes with the COMPLETE current record of that stage (not only the change): short lines in the user's language, e.g. for stage 1: name, type and length, format, genre and mood, the approved story in 3-6 lines, the list of scenes; for stage 2: each hero with the approved description and outfit; for stage 3: each place and object; for stage 4: each scene brief in short. notes.stage = 0 when nothing new is decided.
@@ -331,6 +333,7 @@ async function handle(request, env) {
     // Состояние приложения (утверждённые образцы, формат) — приписка к последнему сообщению пользователя.
     const appState = [];
     if (Array.isArray(body.assets)) appState.push('Approved references: ' + (body.assets.filter(x => typeof x === 'string').slice(0, 80).join(', ') || 'none yet'));
+    if (Array.isArray(body.drafts) && body.drafts.length) appState.push('Drawn, not approved yet (newest last): ' + body.drafts.filter(x => typeof x === 'string').slice(-20).join(', '));
     if (typeof body.format === 'string' && body.format) appState.push('Project format: ' + body.format.slice(0, 10));
     if (appState.length && last.role === 'user') {
       const note = { type: 'text', text: '[App state, written by the app] ' + appState.join('. ') };

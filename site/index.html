@@ -702,11 +702,29 @@ function typingRow(){
   chat.appendChild(row); scroll(); return row;
 }
 async function liveCall(){
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind+':'+a.subject), format: live.format||''}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||''}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
   return { content: d.content, parsed: d.parsed };
+}
+/* Нарисованные, но ещё не утверждённые картинки: номер внутри «вид:герой», чтобы гид понимал «утверди последнюю / вторую». */
+function draftList(){
+  const n={}, out=[];
+  for(const a of (live.assets||[])){ if(a.kind==='photo') continue; const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1; if(!a.approved) out.push({label:k+'#'+n[k], a}); }
+  return out;
+}
+function applyApprove(t){
+  const lab=(t&&t.approve_image||'').trim(); if(!lab) return false;
+  const ds=draftList(); let d=ds.find(x=>x.label===lab);
+  if(!d && !/#\d+$/.test(lab)) d=ds.filter(x=>x.label.startsWith(lab+'#')).pop();   // «последнюю» без номера
+  if(!d) return false;
+  const a=d.a;
+  live.assets.forEach(x=>{ if(x.kind===a.kind && x.subject===a.subject) x.approved=false; });
+  a.approved=true;
+  if(t.image_job && t.image_job.kind===a.kind) t.image_done=true;
+  sys(`✅ Հաստատված է՝ ${KIND_HY[a.kind]||a.kind} · ${a.subject}${a.model?' · '+a.model:''}`);
+  return true;
 }
 /* Фото пользователя сохраняем на сервере, чтобы генератор мог взять его образцом (например, своё лицо). */
 async function uploadPhotos(files){
@@ -867,6 +885,7 @@ async function liveFlow(id){
     tr.remove(); guard(id);
     live.msgs.push({role:'assistant', content:res.content});
     live.turns.push(res.parsed);
+    applyApprove(res.parsed);
     await liveRender(id, res.parsed, true);
     liveSave();
     }
@@ -998,7 +1017,8 @@ async function drawLoop(id, plan, model){
     if(r2.label===redoLabel(model,true)) continue;   // новая чистая генерация из тех же утверждённых образцов
     const sw = others.find(m=>redoLabel(m,false)===r2.label);
     if(sw){ model = sw; continue; }                   // та же задача, другая модель
-    return `(Նկարը՝ ${asset.kind}:${asset.subject}, չի հաստատվել։ Օգտատիրոջ դիտողությունները՝) ${r2.label}`;
+    const lab=(draftList().find(x=>x.a===asset)||{}).label||asset.kind+':'+asset.subject;
+    return `(Նկարը՝ ${lab}, պատրաստ է։ Կոճակ սեղմելու փոխարեն օգտատերը գրեց՝) ${r2.label}`;
   }
 }
 async function drawImage(id, plan, model){
