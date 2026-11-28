@@ -20,6 +20,7 @@ jobs:
       - name: Find account and KV namespace
         run: |
           set -euo pipefail
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Нет секрета CLOUDFLARE_API_TOKEN в настройках репозитория"; exit 1; }
           api() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
           ACCOUNT_ID=$(api "/accounts" | jq -r '.result[0].id')
           [ -n "$ACCOUNT_ID" ] && [ "$ACCOUNT_ID" != null ] || { echo "Токен не видит аккаунт Cloudflare"; exit 1; }
