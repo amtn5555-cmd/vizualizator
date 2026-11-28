@@ -491,10 +491,31 @@ async function modelCheck(env) {
   return out;
 }
 const dayKey = () => 'img_day_' + new Date().toISOString().slice(0, 10);
+// Сколько ушло на картинки (по ценам моделей; credits — тысячные доллара).
+async function addImgSpend(env, credits) {
+  if (!env.SPEND || !credits) return;
+  const v = parseFloat(await env.SPEND.get('img_spent_usd') || '0') + credits / 1000;
+  await env.SPEND.put('img_spent_usd', v.toFixed(4));
+}
+// Остаток на счёте fal (если ключ это позволяет); кэш на 10 минут.
+async function falBalance(env) {
+  if (!env.FAL_KEY || !env.SPEND) return null;
+  try {
+    const c = JSON.parse(await env.SPEND.get('fal_balance') || 'null');
+    if (c && Date.now() - c.t < 10 * 60 * 1000) return c.v;
+    const r = await fetch('https://api.fal.ai/v1/account/billing?expand=credits', { headers: { authorization: 'Key ' + env.FAL_KEY } });
+    const d = r.ok ? await r.json().catch(() => null) : null;
+    const v = d && d.credits && typeof d.credits.current_balance === 'number' ? d.credits.current_balance : null;
+    await env.SPEND.put('fal_balance', JSON.stringify({ t: Date.now(), v }));
+    return v;
+  } catch { return null; }
+}
 async function imageCounts(env) {
   const day = env.SPEND ? parseInt(await env.SPEND.get(dayKey()) || '0', 10) : 0;
   const total = env.SPEND ? parseInt(await env.SPEND.get('img_total') || '0', 10) : 0;
-  return { enabled: !!(env.MAGNIFIC_API_KEY || env.FAL_KEY), fal: !!env.FAL_KEY, day, total,
+  const spentUsd = env.SPEND ? parseFloat(await env.SPEND.get('img_spent_usd') || '0') : 0;
+  return { enabled: !!(env.MAGNIFIC_API_KEY || env.FAL_KEY), fal: !!env.FAL_KEY, day, total, spent_usd: spentUsd,
+    budget_usd: env.IMAGE_BUDGET_USD ? parseFloat(env.IMAGE_BUDGET_USD) : null, fal_balance: await falBalance(env),
     dayLimit: parseInt(env.IMAGE_DAILY_LIMIT || '20', 10), totalLimit: parseInt(env.IMAGE_TOTAL_LIMIT || '100', 10),
     models: await modelList(env) };
 }
@@ -538,6 +559,7 @@ async function imageStart(env, body, headers, origin) {
     if (!f.error) {
       await env.SPEND.put(dayKey(), String(c.day + 1), { expirationTtl: 3 * 86400 });
       await env.SPEND.put('img_total', String(c.total + 1));
+      await addImgSpend(env, m.fal.credits);
       await env.SPEND.put('img_task_' + f.id, 'fal:' + JSON.stringify({ status_url: f.status_url, response_url: f.response_url }), { expirationTtl: 86400 });
       return json({ task_id: f.id, status: f.status, model: modelId, model_name: m.name, credits: m.fal.credits, via: 'fal', aspect,
         images: { ...c, day: c.day + 1, total: c.total + 1 } }, 200, headers);
@@ -559,6 +581,7 @@ async function imageStart(env, body, headers, origin) {
   }
   await env.SPEND.put(dayKey(), String(c.day + 1), { expirationTtl: 3 * 86400 });
   await env.SPEND.put('img_total', String(c.total + 1));
+  await addImgSpend(env, m.credits);
   await env.SPEND.put('img_task_' + d.data.task_id, endpoint, { expirationTtl: 86400 });
   return json({ task_id: d.data.task_id, status: d.data.status, model: modelId, model_name: m.name, credits: m.credits, aspect,
     images: { ...c, day: c.day + 1, total: c.total + 1 } }, 200, headers);

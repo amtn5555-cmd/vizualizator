@@ -1173,17 +1173,25 @@ function balLine(){
     return `<br><b>💳 Իրական ծախս (Anthropic${t?', '+t:''})՝ $${o.spent.toFixed(2)} · մնացել $${Math.max(0,b.budget-o.spent).toFixed(2)} / $${b.budget.toFixed(0)}</b>`+(b.spent!=null?` · գնահատական՝ $${b.spent.toFixed(2)}`:'');
   }
   if(b.spent==null) return '';
-  return ` · <b>💳 մնացել ≈ $${Math.max(0,b.budget-b.spent).toFixed(2)}</b> / $${b.budget.toFixed(0)} (ծախսված ≈ $${b.spent.toFixed(2)})`;
+  return `<br>🧠 Ուղեցույց · гид: <b>մնացել · осталось $${Math.max(0,b.budget-b.spent).toFixed(2)}</b> из $${b.budget.toFixed(0)} · ծախսված · потрачено $${b.spent.toFixed(2)}`;
 }
 async function fetchBalance(){
   if(!liveServer()) return;
   try{ const r=await fetch(liveServer().replace(/\/$/,'')+'/balance',{headers:{'x-viz-code':liveCode()}}); const d=await r.json(); if(r.ok && d && d.budget!=null){ live.bal=d; updateModeBadge(); } }catch(e){}
 }
+function imgLine(im){
+  const left=Math.max(0,im.dayLimit-im.day), leftAll=Math.max(0,im.totalLimit-im.total);
+  let money='';
+  if(typeof im.fal_balance==='number') money=` · 💳 fal-ի հաշվին · на счёте fal: <b>$${im.fal_balance.toFixed(2)}</b>`;
+  else if(typeof im.budget_usd==='number') money=` · 💳 մնացել · осталось <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> из $${im.budget_usd.toFixed(0)}`;
+  return `<br>🎨 Նկարներ · картинки: <b>այսօր մնացել · сегодня осталось ${left}</b> из ${im.dayLimit} · ընդամենը մնացել · всего осталось ${leftAll} из ${im.totalLimit}`
+    +(im.spent_usd!=null?` · ծախսված · потрачено ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money+'<br>';
+}
 function updateModeBadge(){
   const b=document.getElementById('modeBadge'); if(!b) return;
   b.textContent = live.on ? '⚙ Live' : '⚙ Դեմո';
   b.className = 'mode'+(live.on?' on':'');
-  const h=document.getElementById('hint'); if(h) h.innerHTML = live.on ? 'Կենդանի ռեժիմ'+balLine()+(live.tok?` · այս զրույցը՝ ≈ $${live.cost.toFixed(3)}`+(live.tier?(live.tier==='strong'?' · ✦ ուժեղ մոդել':' · ⚡ արագ մոդել'):''):'')+'։ Վիզուալիզատորը մտածում է ինքնուրույն։ '+(live.bal&&live.bal.images&&live.bal.images.enabled?`🎨 Նկարներ՝ այսօր ${live.bal.images.day}/${live.bal.images.dayLimit}, ընդամենը ${live.bal.images.total}/${live.bal.images.totalLimit}։ Տեսանյութեր դեռ չկան։`:'Նկարներ և տեսանյութեր դեռ չեն գեներացվում։')+' 📎՝ կցել ռեֆերենս' : 'Նախատիպ. պատասխանները նախապես պատրաստված են, գեներացիաներ չկան։ 📎՝ կցել լուսանկար կամ տեսանյութ · 🔇 Ձայն՝ ձայնային զրույց';
+  const h=document.getElementById('hint'); if(h) h.innerHTML = live.on ? 'Կենդանի ռեժիմ'+balLine()+(live.tok?` · այս զրույցը՝ ≈ $${live.cost.toFixed(3)}`+(live.tier?(live.tier==='strong'?' · ✦ ուժեղ մոդել':' · ⚡ արագ մոդել'):''):'')+'։ Վիզուալիզատորը մտածում է ինքնուրույն։ '+(live.bal&&live.bal.images&&live.bal.images.enabled?imgLine(live.bal.images):'Նկարներ և տեսանյութեր դեռ չեն գեներացվում։')+' 📎՝ կցել ռեֆերենս' : 'Նախատիպ. պատասխանները նախապես պատրաստված են, գեներացիաներ չկան։ 📎՝ կցել լուսանկար կամ տեսանյութ · 🔇 Ձայն՝ ձայնային զրույց';
 }
 function openSettings(){
   document.getElementById('sheetBody').innerHTML=`<h3>⚙ Կարգավորումներ</h3>
