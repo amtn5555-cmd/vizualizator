@@ -208,7 +208,7 @@ svg.pt .tw{animation:tw 3s ease-in-out infinite}
     <div class="top">
       <div class="logo" id="logo"></div>
       <div><div class="title">Վիզուալիզատոր</div><div class="sub">AI-վիդեոյի ուղեցույց · նախատիպ</div></div>
-      <span class="sp"></span><button class="vbtn" id="vbtn" onclick="toggleVoice()">🔇<span class="vt"> Ձայն</span></button><button class="mode" id="modeBadge" onclick="openSettings()">⚙ Դեմո</button><button class="restart" onclick="openProjects()" title="Նախագծեր · Проекты">📁</button>
+      <span class="sp"></span><button class="vbtn" id="vbtn" onclick="toggleVoice()">🔇<span class="vt"> Ձայն</span></button><button class="mode" id="modeBadge" onclick="openSettings()">⚙ Դեմո</button><button class="restart" onclick="openProjects()" title="Նախագծեր">📁</button>
     </div>
   </header>
   <main id="chat"></main>
@@ -323,7 +323,7 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
       const pic = (typeof picsIn==='function' && !o2.small) ? picsIn(o2.label)[0] : null;   // вариант про картинку — показываем саму картинку
       if(pic){
         b.classList.add('pic'); b.classList.remove('primary');
-        b.innerHTML=`<img src="${esc(pic.a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span><b>${esc(humanize(o2.label))}</b><small>${esc(pic.a.model||'')}</small><a class="zoom" href="${esc(pic.a.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔍 բացել մեծ · открыть крупно</a></span>`;
+        b.innerHTML=`<img src="${esc(pic.a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span><b>${esc(humanize(o2.label))}</b><small>${esc(pic.a.model||'')}</small><a class="zoom" href="${esc(pic.a.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔍 բացել մեծ</a></span>`;
         b.onclick=()=>{ if(finished) return; finished=true; cleanup(); me('', `<div class="pic-me"><img src="${esc(pic.a.url)}" alt=""><span>${esc(humanize(o2.label))}</span></div>`); res({value:o2.label, own:false, label:o2.label}); };
       } else {
         b.innerHTML=o2.label+(o2.small?`<small>${o2.small}</small>`:'');
@@ -446,7 +446,7 @@ async function recStart(){
     if(r>thr && now-t0>=400){ spoke=true; last=now; }
     peak=Math.max(r,peak*0.85); maxLvl=Math.max(maxLvl,r);
     const bars=Math.min(8,Math.round(peak/thr*2));
-    heard.innerHTML=`<span class="lvl"><i style="width:${Math.round(bars/8*100)}%"></i></span> Խոսեք… / Говорите… (🎤՝ ավարտել)<br><small>🎤 ${esc(micLabel)}</small>`;
+    heard.innerHTML=`<span class="lvl"><i style="width:${Math.round(bars/8*100)}%"></i></span> Խոսեք… (🎤՝ ավարտել)<br><small>🎤 ${esc(micLabel)}</small>`;
     if((spoke && now-last>1200) || (!spoke && now-t0>12000) || now-t0>60000) recStop(); },100);
 }
 let recManual=()=>{};
@@ -469,7 +469,7 @@ async function toWav16k(blob){
   return btoa(bin);
 }
 async function recSend(blob, maxLvl, micLabel){
-  if(maxLvl!==undefined && maxLvl<0.003){ heard.innerHTML=`🔇 Միկրոֆոնից ձայն չի գալիս · С микрофона нет звука:<br><b>${esc(micLabel||'')}</b><br>Ընտրեք այլ միկրոֆոն ⚙-ում · Выберите другой микрофон в ⚙`; setTimeout(()=>{heard.textContent='';},12000); return; }
+  if(maxLvl!==undefined && maxLvl<0.003){ heard.innerHTML=`🔇 Միկրոֆոնից ձայն չի գալիս<br><b>${esc(micLabel||'')}</b><br>Ընտրեք այլ միկրոֆոն ⚙-ում`; setTimeout(()=>{heard.textContent='';},12000); return; }
   heard.textContent='⏳ Լսում եմ…'; const T0=performance.now();
   try{
     const audio=await toWav16k(blob); const T1=performance.now();
@@ -540,7 +540,7 @@ function attachFiles(files){
   if(typeof live!=='undefined' && live.on){
     pendingFiles=(pendingFiles||[]).concat(files); renderAtt();
     inp.disabled=false; sendBtn.disabled=false;
-    inp.placeholder='Մեկնաբանություն լուսանկարին… · комментарий к фото'; inp.focus({preventScroll:true});
+    inp.placeholder='Մեկնաբանություն լուսանկարին…'; inp.focus({preventScroll:true});
     return;
   }
   const label='📎 Ռեֆերենս'+(files.length>1?` (${files.length})`:'');
@@ -558,7 +558,7 @@ function renderAtt(){
   box.innerHTML=fs.map((f,i)=>{ const u=URL.createObjectURL(f);
     if(f.type.startsWith('audio')) return `<div class="t"><div style="width:68px;height:68px;border-radius:12px;border:1px solid #e6ddd2;display:flex;align-items:center;justify-content:center;font-size:28px;background:#fff">🎵</div><button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`;
     return `<div class="t">${f.type.startsWith('video')?`<video src="${u}" muted></video>`:`<img src="${u}" alt="">`}<button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`; }).join('')
-    +'<div class="hint2">Գրեք մեկնաբանություն և սեղմեք ➤<br>Напишите комментарий и нажмите ➤</div>';
+    +'<div class="hint2">Գրեք մեկնաբանություն և սեղմեք ➤</div>';
 }
 function dropAtt(i){ pendingFiles.splice(i,1); if(!pendingFiles.length) pendingFiles=null; renderAtt(); }
 fileInp.onchange=()=>{ const files=[...fileInp.files]; fileInp.value=''; attachFiles(files); };
@@ -679,14 +679,14 @@ function showTitle(){ const el=document.querySelector('header .sub'); if(el) el.
 function openProjects(){
   const cur=curProj(); const l=projList();
   const item=p=>`<div class="pitem ${p.id===cur?'cur':''}" onclick="switchProject('${p.id}')"><div class="pt"><b>${esc(p.title||'Անանուն նախագիծ')}</b><small>${p.stage>=0&&STAGES[p.stage]?'Քայլ '+(p.stage+1)+'․ '+STAGES[p.stage].t:'Սկիզբ'} · ${new Date(p.t).toLocaleDateString('ru')}</small></div>${p.id===cur?'<span>●</span>':''}<button class="del" title="Ջնջել" onclick="event.stopPropagation();delProject('${p.id}')">🗑</button></div>`;
-  document.getElementById('sheetBody').innerHTML=`<h3>📁 Նախագծեր · Проекты</h3><div class="plist">${l.map(item).join('')}</div><button class="pbtn" onclick="shareProject()">📱 Շարունակել այլ սարքում · продолжить на телефоне</button><button class="pbtn" onclick="newProject()">＋ Նոր նախագիծ · Новый проект</button>`;
+  document.getElementById('sheetBody').innerHTML=`<h3>📁 Նախագծեր</h3><div class="plist">${l.map(item).join('')}</div><button class="pbtn" onclick="shareProject()">📱 Շարունակել այլ սարքում</button><button class="pbtn" onclick="newProject()">＋ Նոր նախագիծ</button>`;
   document.getElementById('sheetBg').style.display='block';
   requestAnimationFrame(()=>document.getElementById('sheet').classList.add('open'));
 }
 function switchProject(id){ if(id===curProj()){ closeSheet(); return; } try{ localStorage.setItem(CUR_KEY,id); }catch(e){} closeSheet(); restart(); }
 function delProject(id){
   const p=projList().find(x=>x.id===id); if(!p) return;
-  if(!confirm(`Ջնջե՞լ «${p.title||'Անանուն նախագիծ'}» նախագիծը։ Այն հնարավոր չի լինի վերականգնել։\nУдалить проект? Восстановить будет нельзя.`)) return;
+  if(!confirm(`Ջնջե՞լ «${p.title||'Անանուն նախագիծ'}» նախագիծը։ Այն հնարավոր չի լինի վերականգնել։`)) return;
   try{ localStorage.removeItem('viz_p_'+id); }catch(e){}
   const l=projList().filter(x=>x.id!==id); projSaveList(l);
   if(id===curProj()){ try{ localStorage.removeItem(CUR_KEY); }catch(e){} if(l.length) localStorage.setItem(CUR_KEY,l[0].id); closeSheet(); restart(); }
@@ -725,7 +725,7 @@ function downloadScript(){
 function openScript(){
   closeScript(); if(document.getElementById('sheet').classList.contains('open')) closeSheet();
   const o=document.createElement('div'); o.id='scrOv';
-  o.innerHTML=`<div class="scr-bar"><button onclick="closeScript()">✕ Փակել · закрыть</button><button onclick="window.print()">🖨 PDF / տպել · печать</button><button onclick="downloadScript()">⬇️ Ներբեռնել · скачать</button></div><div class="scr-page scr">${scriptBody()}</div>`;
+  o.innerHTML=`<div class="scr-bar"><button onclick="closeScript()">✕ Փակել</button><button onclick="window.print()">🖨 PDF / տպել</button><button onclick="downloadScript()">⬇️ Ներբեռնել</button></div><div class="scr-page scr">${scriptBody()}</div>`;
   document.body.appendChild(o); document.body.classList.add('scr-open');
 }
 function stageRecord(i){
@@ -741,10 +741,10 @@ function stageRecord(i){
     const log=lines.find((l,k)=>k>0 && l.length>40 && !/^(ՏԵՍԱՐԱՆ|СЦЕНА|SCENE|\d+\.)/i.test(l))||'';
     h+=`<div class="story-card"><div class="sm">📖 Պատմություն · ${ok?'հաստատված ✅':'սևագիր'}${live.format?' · '+esc(live.format):''}</div>
       <div class="st">${esc(title.replace(/^[«"]|[»"]$/g,''))}</div>${log?`<p class="sl">${esc(log)}</p>`:''}
-      <button type="button" class="scr-btn" onclick="openScript()">📄 Բացել սցենարը · открыть сценарий</button></div>`;
+      <button type="button" class="scr-btn" onclick="openScript()">📄 Բացել սցենարը</button></div>`;
   }
   const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
-  if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ · утверждённая песня</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
+  if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
   const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
@@ -776,7 +776,7 @@ async function uploadTracks(files){
   const out=[]; const base=liveServer().replace(/\/$/,''); if(!base) return out;
   for(const f of files){
     if(!f.type.startsWith('audio/') && !/\.(mp3|m4a|wav|aac|ogg)$/i.test(f.name)) continue;
-    if(f.size>6*1024*1024){ sys('⚠️ Երգի ֆայլը մեծ է (առավելագույնը 6 ՄԲ)։ Ուղարկեք MP3։ · Файл песни больше 6 МБ, пришлите MP3.'); continue; }
+    if(f.size>6*1024*1024){ sys('⚠️ Երգի ֆայլը մեծ է (առավելագույնը 6 ՄԲ)։ Ուղարկեք MP3։'); continue; }
     try{
       const ct = f.type || ({mp3:'audio/mpeg',m4a:'audio/x-m4a',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'})[f.name.split('.').pop().toLowerCase()] || 'audio/mpeg';
       const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
@@ -791,37 +791,37 @@ async function uploadTracks(files){
     }catch(e){}
   }
   if(out.length) liveSave();
-  else if(files.some(f=>f.type.startsWith('audio/'))) sys('⚠️ Երգը չպահպանվեց։ Փորձեք նորից (MP3)։ · Песня не сохранилась, попробуйте ещё раз (MP3).');
+  else if(files.some(f=>f.type.startsWith('audio/'))) sys('⚠️ Երգը չպահպանվեց։ Փորձեք նորից (MP3)։');
   return out;
 }
 /* ---------- Музыка: песня по тексту (MiniMax через fal), по кнопке с ценой ---------- */
 const MUSIC_DEFAULT=[{id:'minimax-2-6',name:'MiniMax Music 2.6',credits:150,recommended:true},{id:'minimax-3',name:'MiniMax Music 3',perSec:2}];
-const MUSIC_WHY={'minimax-2-6':'ամբողջական երգ, ֆիքսված գին · целая песня, фиксированная цена','minimax-3':'պահում է ուզած տևողությունը, գինը՝ ըստ վայրկյանների · держит нужную длину, цена по секундам'};
+const MUSIC_WHY={'minimax-2-6':'ամբողջական երգ, ֆիքսված գին','minimax-3':'պահում է ուզած տևողությունը, գինը՝ ըստ վայրկյանների'};
 function musicModels(){ const m=live.bal&&live.bal.images&&live.bal.images.music&&live.bal.images.music.models; return (m&&m.length)?m:MUSIC_DEFAULT; }
 function musicOn(){ const m=live.bal&&live.bal.images&&live.bal.images.music; return m ? m.enabled : live.on; }
 function musicPrice(m,dur){ return m.credits || Math.ceil((dur||60)*(m.perSec||2)); }
 function musicLabel(m,dur){ return `🎵 ${m.name} · ${musicPrice(m,dur)} կրեդիտ`+(m.recommended?' · ⭐ խորհուրդ եմ տալիս':''); }
 function musicCard(j){
-  return `<div class="body"><span class="tag">🎵 Ինչ եմ ստեղծելու · что создам</span>
-    <p><b>Երգ · ${esc(j.title||'')}</b>${j.instrumental?' · առանց վոկալի · без вокала':''} · ~${Math.round(j.duration||60)} վրկ</p>
-    <div class="rec" style="margin:6px 0 10px;background:#f2f7ef;border-color:#cfe3c4"><b>💡 Ինչի համար է · зачем это</b><div class="cap">Կլիպում երգը ամեն ինչի հիմքն է՝ տեսարաններն ու կադրերը կտրում ենք դրա տակ։ · В клипе песня — основа всего: сцены и кадры режем под неё.</div></div>
-    <p class="cap">🎼 Ոճը · стиль: ${esc(j.prompt||'')}</p>
-    ${j.instrumental?'':`<details class="cap" open><summary>📝 Բառերը · текст</summary><div style="white-space:pre-wrap;margin-top:6px">${esc(j.lyrics||'')}</div></details>`}
-    <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
+  return `<div class="body"><span class="tag">🎵 Ինչ եմ ստեղծելու</span>
+    <p><b>Երգ · ${esc(j.title||'')}</b>${j.instrumental?' · առանց վոկալի':''} · ~${Math.round(j.duration||60)} վրկ</p>
+    <div class="rec" style="margin:6px 0 10px;background:#f2f7ef;border-color:#cfe3c4"><b>💡 Ինչի համար է</b><div class="cap">Կլիպում երգը ամեն ինչի հիմքն է՝ տեսարաններն ու կադրերը կտրում ենք դրա տակ։</div></div>
+    <p class="cap">🎼 Ոճը՝ ${esc(j.prompt||'')}</p>
+    ${j.instrumental?'':`<details class="cap" open><summary>📝 Բառերը</summary><div style="white-space:pre-wrap;margin-top:6px">${esc(j.lyrics||'')}</div></details>`}
+    <p class="cap">Ընտրեք մոդելը՝</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${musicModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${musicPrice(m,j.duration)} կրեդիտ (${usd(musicPrice(m,j.duration))}) — ${esc(MUSIC_WHY[m.id]||'')}</li>`).join('')}</ul></div>`;
 }
 async function makeTrack(id, j, model){
   const base=liveServer().replace(/\/$/,''); const H={'content-type':'application/json','x-viz-code':liveCode()};
   const row=document.createElement('div'); row.className='row';
-  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎵 Ստեղծում եմ երգը… · создаю песню (1–3 мин) · ${esc(j.title||'')}</span><div class="ph">⏳</div></div></div>`;
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎵 Ստեղծում եմ երգը (1–3 րոպե)… · ${esc(j.title||'')}</span><div class="ph">⏳</div></div></div>`;
   chat.appendChild(row); scroll();
   const fail=(msg)=>{ row.remove(); sys('🎵 '+msg); return null; };
   let d;
   try{ const r=await fetch(base+'/music',{method:'POST',headers:H,body:JSON.stringify({model:model.id, prompt:j.prompt, lyrics:j.lyrics, instrumental:!!j.instrumental, duration:j.duration})}); d=await r.json().catch(()=>({}));
     if(d.music && live.bal && live.bal.images) live.bal.images.music={...(live.bal.images.music||{}), ...d.music};
     if(!r.ok || d.error){
-      if(d.error==='limit_day') return fail('Այսօրվա երգերի սահմանը սպառված է · Дневной лимит песен исчерпан');
-      return fail('Չստացվեց · Ошибка: '+(d.error||r.status)+(d.detail?' · '+d.detail:''));
+      if(d.error==='limit_day') return fail('Այսօրվա երգերի սահմանը սպառված է');
+      return fail('Չստացվեց · '+(d.error||r.status)+(d.detail?' · '+d.detail:''));
     }
   }catch(e){ return fail('Կապի խնդիր · '+e.message); }
   fetchBalance();
@@ -834,15 +834,15 @@ async function makeTrack(id, j, model){
       const duration = st.duration || await audioDuration(u);
       const asset={id:d.task_id, kind:'track', subject:j.title||'Երգ', url:u, approved:false, t:Date.now(), model:d.model_name||model.name, duration};
       live.assets.push(asset);
-      row.querySelector('.card').innerHTML=`<div class="body"><span class="tag">🎵 Երգ · ${esc(asset.subject)} · ${esc(asset.model)} · ${Math.round(duration)} վրկ · <a href="${esc(u)}" target="_blank" rel="noopener">բացել / открыть</a>${st.temporary?' · հղումը ժամանակավոր է':''}</span>
+      row.querySelector('.card').innerHTML=`<div class="body"><span class="tag">🎵 Երգ · ${esc(asset.subject)} · ${esc(asset.model)} · ${Math.round(duration)} վրկ · <a href="${esc(u)}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը ժամանակավոր է':''}</span>
         <audio src="${esc(u)}" controls preload="metadata" style="width:100%;margin-top:10px"></audio>
-        <div class="cap">Լսեք և որոշեք · послушайте и решите</div></div>`;
+        <div class="cap">Լսեք և որոշեք</div></div>`;
       scroll(); updateModeBadge(); liveSave();
       return asset;
     }
-    if(st.status==='FAILED') return fail('Երգը չստացվեց · Песня не получилась'+(st.detail?' · '+String(st.detail).slice(0,200):'')+' · Попробуйте другую модель.');
+    if(st.status==='FAILED') return fail('Երգը չստացվեց'+(st.detail?' · '+String(st.detail).slice(0,200):'')+' · Փորձեք այլ մոդել։');
   }
-  return fail('Շատ երկար է տևում · Слишком долго, попробуйте ещё раз');
+  return fail('Շատ երկար է տևում');
 }
 async function musicLoop(id, j, model){
   for(;;){
@@ -925,7 +925,7 @@ async function uploadPhotos(files){
     }catch(e){}
   }
   if(out.length) liveSave();
-  else if(files.some(f=>f.type.startsWith('image/'))) sys('⚠️ Լուսանկարը չպահպանվեց որպես նմուշ։ Փորձեք կցել նորից (JPG կամ PNG)։ · Фото не сохранилось как образец, прикрепите ещё раз (JPG или PNG).');
+  else if(files.some(f=>f.type.startsWith('image/'))) sys('⚠️ Լուսանկարը չպահպանվեց որպես նմուշ։ Փորձեք կցել նորից (JPG կամ PNG)։');
   return out;
 }
 // Уменьшаем фото до 1600 px и перекодируем в JPEG: большие снимки с телефона иначе не проходят.
@@ -1027,17 +1027,17 @@ function cloudImportFromHash(){
 }
 async function shareProject(){
   const body=document.getElementById('sheetBody');
-  body.innerHTML='<h3>📱 Շարունակել այլ սարքում · продолжить на другом устройстве</h3><p class="cap">⏳ Պահպանում եմ… · сохраняю…</p>';
+  body.innerHTML='<h3>📱 Շարունակել այլ սարքում</h3><p class="cap">⏳ Պահպանում եմ…</p>';
   let ok=false; try{ ok=await cloudPush(); }catch(e){}
-  if(!ok){ body.innerHTML+='<p class="cap">❌ Չհաջողվեց պահպանել։ Ստուգեք կապը կամ մուտքի կոդը (⚙)։ · Не удалось сохранить: проверьте интернет или код доступа (⚙).</p>'; return; }
+  if(!ok){ body.innerHTML+='<p class="cap">❌ Չհաջողվեց պահպանել։ Ստուգեք կապը կամ մուտքի կոդը (⚙)։</p>'; return; }
   const code=liveCode();
   const link=location.origin+location.pathname+'#p='+projCloud(curProj())+(code?'&c='+encodeURIComponent(code):'');
-  body.innerHTML=`<h3>📱 Շարունակել այլ սարքում · продолжить на другом устройстве</h3>
-    <p class="cap">Բացեք այս հղումը հեռախոսում կամ այլ համակարգչում․ նախագիծը կբացվի նույն տեղից։ Փոփոխությունները պահպանվում են ինքնաբերաբար։<br>Откройте эту ссылку на телефоне или другом компьютере: проект откроется с того же места. Изменения сохраняются сами.</p>
+  body.innerHTML=`<h3>📱 Շարունակել այլ սարքում</h3>
+    <p class="cap">Բացեք այս հղումը հեռախոսում կամ այլ համակարգչում․ նախագիծը կբացվի նույն տեղից։ Փոփոխությունները պահպանվում են ինքնաբերաբար։</p>
     <input id="shareLink" readonly value="${esc(link)}" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #ccc;font-size:13px" onclick="this.select()">
-    <button class="pbtn" onclick="navigator.clipboard.writeText(document.getElementById('shareLink').value).then(()=>this.textContent='✅ Պատճենված է · скопировано')">📋 Պատճենել հղումը · скопировать ссылку</button>
-    ${navigator.share?`<button class="pbtn" onclick="navigator.share({url:document.getElementById('shareLink').value}).catch(()=>{})">📤 Ուղարկել · отправить</button>`:''}
-    <p class="cap">⚠️ Հղումը մի տվեք ուրիշներին․ դրանով կարելի է բացել նախագիծը։ · Не давайте ссылку посторонним: по ней открывается проект.</p>`;
+    <button class="pbtn" onclick="navigator.clipboard.writeText(document.getElementById('shareLink').value).then(()=>this.textContent='✅ Պատճենված է')">📋 Պատճենել հղումը</button>
+    ${navigator.share?`<button class="pbtn" onclick="navigator.share({url:document.getElementById('shareLink').value}).catch(()=>{})">📤 Ուղարկել</button>`:''}
+    <p class="cap">⚠️ Հղումը մի տվեք ուրիշներին․ դրանով կարելի է բացել նախագիծը։</p>`;
 }
 function liveLoad(){ try{ const d=JSON.parse(localStorage.getItem(saveKey())||'null'); return d && d.turns && d.turns.length ? d : null; }catch(e){ return null; } }
 function newProject(){ projNew(); closeSheet(); restart(); }
@@ -1051,7 +1051,7 @@ async function liveFlow(id){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
       notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||''}); showTitle();
     chat.innerHTML=saved.html||''; setStage(saved.stage==null?-1:saved.stage); updateModeBadge();
-    sys('💾 Վերականգնված է նախորդ զրույցը · Разговор восстановлен. Նախագծեր՝ 📁');
+    sys('💾 Վերականգնված է նախորդ զրույցը');
     if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
     resume=true;
   }
@@ -1143,11 +1143,11 @@ const IMG_MODELS_DEFAULT=[
   {id:'nano-banana-2-1', name:'Nano Banana 2.1', credits:60},
   {id:'gpt-2-6', name:'GPT 2.6', credits:70}];
 const IMG_WHY={
-  'seedream-5-5':'լավ որակ, ամենաէժանը · хорошее качество, дешевле всех',
-  'nano-banana-2-1':'ամենալավն է պահում դեմքը նմուշից · лучше всех держит лицо по образцу',
-  'gpt-2-6':'ամենաճշգրիտը մանրուքներում և տեքստում, ամենաթանկը · точнее всех в деталях и надписях, дороже всех',
-  'seedream-5-pro':'Seedream-ի ամենաուժեղ տարբերակը, թանկ · самый сильный Seedream, дорогой',
-  'gpt-2-5':'ճշգրիտ մանրուքներում և տեքստում · точен в деталях и надписях'};
+  'seedream-5-5':'լավ որակ, ամենաէժանը',
+  'nano-banana-2-1':'ամենալավն է պահում դեմքը նմուշից',
+  'gpt-2-6':'ամենաճշգրիտը մանրուքներում և տեքստում, ամենաթանկը',
+  'seedream-5-pro':'Seedream-ի ամենաուժեղ տարբերակը, թանկ',
+  'gpt-2-5':'ճշգրիտ մանրուքներում և տեքստում'};
 function imgModels(){ const l=((live.bal&&live.bal.images&&live.bal.images.models)||IMG_MODELS_DEFAULT).filter(m=>m.available!==false); return l.slice().sort((a,b)=>(b.recommended?1:0)-(a.recommended?1:0)); }
 const usd=c=>'~$'+(c/1000).toFixed(c<100?3:2).replace(/0$/,'');
 function drawLabel(m){ return `🎨 ${m.name} · ${m.credits} կրեդիտ`+(m.recommended?' · ⭐ խորհուրդ եմ տալիս':''); }
@@ -1166,8 +1166,8 @@ function jobPlan(job){
     }
   }
   const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
-  if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։ · Сначала утверждаем лицо, потом облик.`};
-  if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։ · Сначала утверждаем облик, потом лист.`};
+  if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
+  if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
   let need=(job.uses||[]).slice();
   const extra=need.filter(u=>u.startsWith('photo:')||u.startsWith('prop:'));   // фото одежды, предметы
   if(job.kind==='look' || job.kind==='sheet'){
@@ -1186,29 +1186,29 @@ function jobPlan(job){
     const resolved = need.some(u=>photos.some(a=>'photo:'+a.subject===u));
     if((wantsPhoto || need.length) && !resolved){
       if(photos.length) need=['photo:'+photos[photos.length-1].subject];
-      else return {missing:'Լուսանկարը դեռ կցված չէ որպես նմուշ։ Սեղմեք 📎 և կցեք դեմքի լուսանկարը, հետո կնկարեմ դրանից։ · Фото ещё не прикреплено как образец: нажмите 📎 и прикрепите фото лица, потом нарисую по нему.'};
+      else return {missing:'Լուսանկարը դեռ կցված չէ որպես նմուշ։ Սեղմեք 📎 և կցեք դեմքի լուսանկարը, հետո կնկարեմ դրանից։'};
     }
   }
   const refs=[];
   for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a)) refs.push(a); }
-  if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։ · Для опорного кадра сначала нужна утверждённая локация.'};
-  if(job.kind==='keyframe' && !refs.some(a=>a.kind==='face')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված դեմք։ · Для опорного кадра нужно утверждённое лицо героя.'};
+  if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։'};
+  if(job.kind==='keyframe' && !refs.some(a=>a.kind==='face')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված դեմք։'};
   const aspect = KIND_FMT[job.kind] || (job.aspect==='project' || !job.aspect ? (live.format||'9:16') : job.aspect);
   return {job, kind:job.kind, subject:subj, refs:refs.slice(0,5), aspect};
 }
 /* Пример и «зачем» перед каждой генерацией. Картинки лежат в examples/<вид>.jpg (выдуманный герой, не TDR). */
 const KIND_EX={
-  face:'Դեմքը հերոսի «անձնագիրն» է. միայն դրանով է հերոսը նույնը մնում բոլոր հաջորդ նկարներում։ · Лицо — «паспорт» героя: по нему он остаётся одинаковым во всех следующих кадрах.',
-  look:'Տեսքը ամբողջ հասակով ամրագրում է կազմվածքը և հագուստը, որ հերոսը բոլոր տեսարաններում նույն կերպ հագնված լինի։ · Облик в полный рост фиксирует фигуру и одежду, чтобы герой был одет одинаково во всех сценах.',
-  sheet:'Երեք պատկեր՝ առջևից, հետևից և դեմքը մոտիկից։ Դրանցով մոդելը հերոսին ճիշտ կնկարի ցանկացած անկյունից։ · Три вида: спереди, сзади и лицо крупно. По ним модель правильно нарисует героя с любого ракурса.',
-  prop:'Կարևոր առարկան առանձին, որ ամեն կադրում նույնը լինի։ · Важный предмет отдельно, чтобы в каждом кадре он был одинаковым.',
-  location:'Վայրը առանց մարդկանց։ Հետո հերոսներին կդնենք դրա մեջ, և վայրը չի փոխվի տեսարանից տեսարան։ · Место без людей: потом поставим в него героев, и локация не будет меняться от сцены к сцене.',
-  keyframe:'Տեսարանի առաջին կադրը՝ հերոսը իր վայրում։ Դրանից հետո կստեղծվի տեսանյութը։ · Первый кадр сцены: герой в своей локации. Из него потом делается видео.'};
+  face:'Դեմքը հերոսի «անձնագիրն» է. միայն դրանով է հերոսը նույնը մնում բոլոր հաջորդ նկարներում։',
+  look:'Տեսքը ամբողջ հասակով ամրագրում է կազմվածքը և հագուստը, որ հերոսը բոլոր տեսարաններում նույն կերպ հագնված լինի։',
+  sheet:'Երեք պատկեր՝ առջևից, հետևից և դեմքը մոտիկից։ Դրանցով մոդելը հերոսին ճիշտ կնկարի ցանկացած անկյունից։',
+  prop:'Կարևոր առարկան առանձին, որ ամեն կադրում նույնը լինի։',
+  location:'Վայրը առանց մարդկանց։ Հետո հերոսներին կդնենք դրա մեջ, և վայրը չի փոխվի տեսարանից տեսարան։',
+  keyframe:'Տեսարանի առաջին կադրը՝ հերոսը իր վայրում։ Դրանից հետո կստեղծվի տեսանյութը։'};
 function exampleBlock(kind){
   if(!KIND_EX[kind]) return '';
-  return `<div class="rec" style="margin:6px 0 10px"><b>💡 Ինչի համար է · зачем это</b><div class="cap">${esc(KIND_EX[kind])}</div>
+  return `<div class="rec" style="margin:6px 0 10px"><b>💡 Ինչի համար է</b><div class="cap">${esc(KIND_EX[kind])}</div>
     <a href="examples/${kind}.jpg" target="_blank" rel="noopener"><img src="examples/${kind}.jpg" alt="" onerror="this.parentNode.remove()" class="ex-img"></a>
-    <div class="cap">Օրինակ, թե ինչպես կլինի · пример, как это будет выглядеть</div></div>`;
+    <div class="cap">Օրինակ, թե ինչպես կլինի</div></div>`;
 }
 const ROLE2={face:['🧑','դեմքը','лицо'],look:['👗','հագուստը և կազմվածքը','одежда и фигура'],sheet:['👗','հագուստը և կազմվածքը','одежда и фигура'],
   location:['🏙','վայրը','место'],prop:['🎁','առարկան','предмет'],keyframe:['🎞','կադրը','кадр']};
@@ -1218,16 +1218,16 @@ function refRole(a, plan){
   return ROLE2[a.kind]||['🖼',a.kind,''];
 }
 function planCard(plan){
-  const base = plan.refs.length ? `<div class="rec base-refs"><b>📌 Հիմքը՝ ${[...new Set(plan.refs.map(a=>refRole(a,plan)[1]))].join(' + ')} · за основу берём: ${[...new Set(plan.refs.map(a=>refRole(a,plan)[2]))].join(' + ')}</b>
-    <div class="base-grid">${plan.refs.map(a=>{ const r=refRole(a,plan); return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${r[0]} ${esc(r[1])} · ${esc(r[2])}</span></a>`; }).join('')}</div></div>`
-    : '<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։ · Образцов нет, рисую по утверждённому описанию.</p>';
-  return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու · что нарисую</span>
+  const base = plan.refs.length ? `<div class="rec base-refs"><b>📌 Հիմքը՝ ${[...new Set(plan.refs.map(a=>refRole(a,plan)[1]))].join(' + ')}</b>
+    <div class="base-grid">${plan.refs.map(a=>{ const r=refRole(a,plan); return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${r[0]} ${esc(r[1])}</span></a>`; }).join('')}</div></div>`
+    : '<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։</p>';
+  return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու</span>
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
-    ${plan.job.changes&&plan.job.changes.trim()?`<div class="rec" style="margin:6px 0 10px;background:#fff8e1;border-color:#f0d58a"><b>✏️ Ինչ եմ փոխում · что меняю</b><div>${esc(plan.job.changes)}</div></div>`:''}
+    ${plan.job.changes&&plan.job.changes.trim()?`<div class="rec" style="margin:6px 0 10px;background:#fff8e1;border-color:#f0d58a"><b>✏️ Ինչ եմ փոխում</b><div>${esc(plan.job.changes)}</div></div>`:''}
     ${base}${exampleBlock(plan.kind)}
-    <details class="cap" style="margin:6px 0"><summary>📝 Առաջադրանքը գեներատորին · задание для генератора</summary><div style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(plan.job.prompt||'')}</div></details>
+    <details class="cap" style="margin:6px 0"><summary>📝 Առաջադրանքը գեներատորին</summary><div style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(plan.job.prompt||'')}</div></details>
     <p class="cap">Ձևաչափ ${esc(plan.aspect)}${plan.refs.length?' · նմուշներով':''}</p>
-    <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
+    <p class="cap">Ընտրեք մոդելը՝</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
     </div>`;
 }
@@ -1260,10 +1260,10 @@ async function drawImage(id, plan, model){
   try{ const r=await fetch(base+'/image',{method:'POST',headers:H,body:JSON.stringify({kind:plan.kind, prompt:plan.job.prompt, refs:plan.refs.map(a=>a.url), aspect:plan.aspect, model:model.id, edit:!!plan.edit})}); d=await r.json().catch(()=>({}));
     if(d.images && live.bal){ live.bal.images=d.images; }
     if(!r.ok || d.error){
-      if(d.error==='limit_day') return fail('Այսօրվա նկարների սահմանը սպառված է · Дневной лимит картинок исчерпан');
-      if(d.error==='limit_total') return fail('Նկարների ընդհանուր սահմանը սպառված է · Общий лимит картинок исчерпан');
-      if(d.error==='model_unavailable') return fail(`${d.name||model.name}-ը դեռ հասանելի չէ, ընտրեք այլ մոդել · ${d.name||model.name} пока недоступна, выберите другую модель`);
-      return fail('Չստացվեց · Ошибка: '+(d.error||r.status)+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
+      if(d.error==='limit_day') return fail('Այսօրվա նկարների սահմանը սպառված է');
+      if(d.error==='limit_total') return fail('Նկարների ընդհանուր սահմանը սպառված է');
+      if(d.error==='model_unavailable') return fail(`${d.name||model.name}-ը դեռ հասանելի չէ, ընտրեք այլ մոդել`);
+      return fail('Չստացվեց · '+(d.error||r.status)+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
     }
   }catch(e){ return fail('Կապի խնդիր · '+e.message); }
   const t0=Date.now();
@@ -1274,17 +1274,17 @@ async function drawImage(id, plan, model){
       const u=esc(st.urls[0]);
       const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name, refs:plan.refs.map(a=>a.url)};
       live.assets.push(asset);
-      row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել / открыть</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
+      row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
       row.querySelector('img').addEventListener('load',scroll); scroll(); updateModeBadge(); liveSave();
       return asset;
     }
     if(st.status==='FAILED'){
       const det=String(st.detail||'');
-      if(/content|policy|safety|nsfw|moderat|flagged/i.test(det)) return fail(`Նկարը չստացվեց. ${d.model_name||model.name}-ը մերժեց անվտանգության կանոնների պատճառով։ Փորձեք այլ մոդել կամ մեղմեք նկարագրությունը։ · ${d.model_name||model.name} отклонил задание по правилам безопасности: попробуйте другую модель или смягчите описание.`+(det?` (${det.slice(0,160)})`:''));
-      return fail('Նկարը չստացվեց · Генерация не удалась'+(det?' · '+det.slice(0,200):'')+' · Попробуйте другую модель кнопкой ниже.');
+      if(/content|policy|safety|nsfw|moderat|flagged/i.test(det)) return fail(`Նկարը չստացվեց. ${d.model_name||model.name}-ը մերժեց անվտանգության կանոնների պատճառով։ Փորձեք այլ մոդել կամ մեղմեք նկարագրությունը։`+(det?` (${det.slice(0,160)})`:''));
+      return fail('Նկարը չստացվեց'+(det?' · '+det.slice(0,200):'')+' · Փորձեք այլ մոդել ներքևի կոճակով։');
     }
   }
-  return fail('Շատ երկար է տևում · Слишком долго, попробуйте ещё раз');
+  return fail('Շատ երկար է տևում');
 }
 function balLine(){
   const b=live.bal; if(!b) return '';
@@ -1294,7 +1294,7 @@ function balLine(){
     return `<br><b>💳 Իրական ծախս (Anthropic${t?', '+t:''})՝ $${o.spent.toFixed(2)} · մնացել $${Math.max(0,b.budget-o.spent).toFixed(2)} / $${b.budget.toFixed(0)}</b>`+(b.spent!=null?` · գնահատական՝ $${b.spent.toFixed(2)}`:'');
   }
   if(b.spent==null) return '';
-  return `<br>🧠 Ուղեցույց · гид: <b>մնացել · осталось $${Math.max(0,b.budget-b.spent).toFixed(2)}</b> из $${b.budget.toFixed(0)} · ծախսված · потрачено $${b.spent.toFixed(2)}`;
+  return `<br>🧠 Ուղեցույց՝ <b>մնացել $${Math.max(0,b.budget-b.spent).toFixed(2)}</b> / $${b.budget.toFixed(0)} · ծախսված $${b.spent.toFixed(2)}`;
 }
 async function fetchBalance(){
   if(!liveServer()) return;
@@ -1303,11 +1303,11 @@ async function fetchBalance(){
 function imgLine(im){
   const left=Math.max(0,im.dayLimit-im.day), leftAll=Math.max(0,im.totalLimit-im.total);
   let money='';
-  if(typeof im.fal_balance==='number') money=` · 💳 fal-ի հաշվին · на счёте fal: <b>$${im.fal_balance.toFixed(2)}</b>`;
-  else if(typeof im.budget_usd==='number') money=` · 💳 fal-ի հաշվին մնացել · на счёте fal осталось ≈ <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> из $${im.budget_usd.toFixed(0)}`;
-  return `<br>🎨 Նկարներ · картинки: <b>այսօր մնացել · сегодня осталось ${left}</b> из ${im.dayLimit} · ընդամենը մնացել · всего осталось ${leftAll} из ${im.totalLimit}`
-    +(im.spent_usd!=null?` · ծախսված · потрачено ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money
-    +(im.music&&im.music.enabled?`<br>🎵 Երգեր · песни: այսօր մնացել · сегодня осталось ${Math.max(0,im.music.dayLimit-im.music.day)} из ${im.music.dayLimit}`:'')+'<br>';
+  if(typeof im.fal_balance==='number') money=` · 💳 fal-ի հաշվին՝ <b>$${im.fal_balance.toFixed(2)}</b>`;
+  else if(typeof im.budget_usd==='number') money=` · 💳 fal-ի հաշվին մնացել <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> / $${im.budget_usd.toFixed(0)}`;
+  return `<br>🎨 Նկարներ՝ <b>այսօր մնացել ${left}</b> / ${im.dayLimit} · ընդամենը մնացել ${leftAll} / ${im.totalLimit}`
+    +(im.spent_usd!=null?` · ծախսված ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money
+    +(im.music&&im.music.enabled?`<br>🎵 Երգեր՝ այսօր մնացել ${Math.max(0,im.music.dayLimit-im.music.day)} / ${im.music.dayLimit}`:'')+'<br>';
 }
 /* Строка с балансом прячется за плашкой: коротко — остатки, по нажатию — всё подробно. */
 function hintOpen(){ try{ return localStorage.getItem('viz_hint_open')==='1'; }catch(e){ return false; } }
@@ -1320,7 +1320,7 @@ function hintSet(h, html){
   if(im && typeof im.budget_usd==='number') bits.push('💳 fal $'+Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2));
   else if(im && typeof im.fal_balance==='number') bits.push('💳 fal $'+im.fal_balance.toFixed(2));
   h.classList.toggle('open', hintOpen());
-  h.innerHTML=`<button type="button" class="hsum" onclick="toggleHint()">Մնացել · осталось: ${bits.join(' · ')||'…'} <span class="car">▾</span></button><div class="hdet">${html}</div>`;
+  h.innerHTML=`<button type="button" class="hsum" onclick="toggleHint()">Մնացել՝ ${bits.join(' · ')||'…'} <span class="car">▾</span></button><div class="hdet">${html}</div>`;
 }
 function updateModeBadge(){
   const b=document.getElementById('modeBadge'); if(!b) return;
@@ -1365,7 +1365,7 @@ async function fillMics(){
   const sel=document.getElementById('micSel'); if(!sel||!navigator.mediaDevices) return;
   try{ const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
     let cur=''; try{ cur=localStorage.getItem('viz_mic')||''; }catch(e){}
-    sel.innerHTML='<option value="">Ըստ նախնականի (по умолчанию)</option>'+ds.map((d,i)=>`<option value="${esc(d.deviceId)}"${d.deviceId===cur?' selected':''}>${esc(d.label||('Միկրոֆոն '+(i+1)))}</option>`).join('');
+    sel.innerHTML='<option value="">Ըստ նախնականի</option>'+ds.map((d,i)=>`<option value="${esc(d.deviceId)}"${d.deviceId===cur?' selected':''}>${esc(d.label||('Միկրոֆոն '+(i+1)))}</option>`).join('');
   }catch(e){}
 }
 function saveSrv(){ try{ const m=document.getElementById('micSel'); if(m) localStorage.setItem('viz_mic', m.value); }catch(e){} try{ localStorage.setItem('viz_server',document.getElementById('srvInp').value.trim()); localStorage.setItem('viz_code',document.getElementById('codeInp').value.trim()); }catch(e){} closeSheet(); restart(); }

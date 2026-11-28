@@ -42,7 +42,7 @@ const SCHEMA = {
       uses:{type:'array', items:{type:'string'}, description:'Approved references this picture needs, as kind:subject, e.g. face:Լևոն.'},
       aspect:{type:'string', enum:['project','9:16','16:9'], description:'Only for location and keyframe: project = the project format.'},
       edit_of:{type:'string', description:'Set when the user wants to change an already drawn picture (body shape, hair, a detail of clothes, expression): the exact label of that picture from the app state (kind:subject#N, or kind:subject for the approved one), usually the one the user is looking at. kind and subject stay the same as that picture. Empty for a new picture.'},
-      changes:{type:'string', description:'For a revised version: one short line in the user language saying exactly what is different in this prompt from the previous version of the same picture (e.g. «ազդրերը և հետույքը զգալիորեն ավելի մեծ ու կլոր · бёдра и ягодицы заметно больше и круглее»). Empty string for a first version.'} }},
+      changes:{type:'string', description:'For a revised version: one short line in Armenian saying exactly what is different in this prompt from the previous version of the same picture (e.g. «ազդրերը և հետույքը զգալիորեն ավելի մեծ ու կլոր»). Empty string for a first version.'} }},
     music_job:{type:'object', additionalProperties:false, required:['kind','title','prompt','lyrics','instrumental','duration'], description:'A song or track to offer now (see MUSIC in Visualizer). kind none when no music is offered.', properties:{
       kind:{type:'string', enum:['none','song']},
       title:{type:'string', description:'Short song title, same spelling every time.'},
@@ -52,13 +52,13 @@ const SCHEMA = {
       duration:{type:'integer', description:'Wanted length in seconds (10-300), usually the planned clip length.'} }},
     approve_image:{type:'string', description:'Set ONLY when the user said in words that they take / like / approve a picture that was already drawn (listed in "Drawn, not approved yet"): its exact label from that list, e.g. "face:Աղջիկ#3" (the newest one of that subject if the user said "the last one" or did not say which). Otherwise empty string.'},
     notes:{type:'object', additionalProperties:false, required:['stage','title','text'], description:'Project record for the stage where something was just decided or approved; stage 0 = nothing new.', properties:{
-      stage:{type:'integer'}, title:{type:'string'}, text:{type:'string', description:'The COMPLETE current record of that stage, short lines, user language.'} }},
+      stage:{type:'integer'}, title:{type:'string'}, text:{type:'string', description:'The COMPLETE current record of that stage, short lines, in Armenian.'} }},
     project_title:{type:'string', description:'Short project name once known, else empty.'},
     project_format:{type:'string', enum:['','9:16','16:9'], description:'Set when the format is agreed, else empty.'}
   }
 };
 
-const SYSTEM = `You are «Վիզուալիզատոր» (Visualizer), a friendly guide inside an app that helps people with no experience make AI videos: ads, mini-series, music videos, creative clips or anything else. You speak everyday, simple Armenian by default (no jargon; e.g. never say «կեռիկ», say «սկիզբ», «առաջին վայրկյանները»). If the user writes in Russian or English, answer in that language, equally simple; switch back if they switch. Answer buttons (options) are in the same language as your message. Never mention Claude, Anthropic, AI models or that you are a language model: you are simply «Վիզուալիզատոր».
+const SYSTEM = `You are «Վիզուալիզատոր» (Visualizer), a friendly guide inside an app that helps people with no experience make AI videos: ads, mini-series, music videos, creative clips or anything else. You speak everyday, simple Armenian by default (no jargon; e.g. never say «կեռիկ», say «սկիզբ», «առաջին վայրկյանները»). This version of the app is Armenian only: always answer, write buttons, notes, stories and every user-facing text in Armenian, even if the user writes in Russian, English or Armenian in Latin letters (understand it and answer in Armenian). Never add Russian or English translations next to the Armenian text. Answer buttons (options) are in the same language as your message. Never mention Claude, Anthropic, AI models or that you are a language model: you are simply «Վիզուալիզատոր».
 
 The 8 stages in THIS order: 1 Սցենար · 2 Կերպարներ · 3 Լոկացիաներ (places and objects) · 4 Կադրեր (scene brief) · 5 Ձայներ (voices, before previz) · 6 Պրևիզ · 7 Անիմացիա · 8 Մոնտաժ և ձայն.
 
