@@ -11,7 +11,8 @@
 // Привязка (Settings → Bindings → Add → Workers AI), имя переменной: AI — для распознавания голоса.
 // Привязка KV namespace, имя переменной: SPEND — общий счётчик расхода. Переменная BUDGET_USD (текст) — стартовый баланс, по умолчанию 200.
 //   ELEVENLABS_API_KEY — секрет, распознавание речи Scribe (по желанию; без него Whisper)
-//   MAGNIFIC_API_KEY   — секрет, генерация картинок (по желанию; без него кнопки «Նկարել» нет)
+//   FAL_KEY            — секрет, ключ fal.ai: основной поставщик картинок (Seedream 5.5, Nano Banana 2.1)
+//   MAGNIFIC_API_KEY   — секрет, запасной поставщик картинок и GPT (по желанию; без обоих ключей кнопки «Նկարել» нет)
 //   IMAGE_DAILY_LIMIT  — текст, сколько картинок в сутки на всех, по умолчанию 20
 //   IMAGE_TOTAL_LIMIT  — текст, сколько картинок всего, по умолчанию 100 (защита от перерасхода)
 //   Модели картинок (на выбор пользователя, рекомендуется Seedream 5.5). Адреса можно переопределить:
@@ -354,10 +355,13 @@ Skin reads matte and velvety — zero shine on forehead, nose bridge, cheekbones
 Even sharpness edge to edge across the entire frame. No depth-of-field falloff, no bokeh, no background blur, no lens vignette, no lens distortion, no flare, no bloom, no chromatic aberration, no atmosphere, no air between the subject and the background. Photographed on a 50mm prime, soft natural film grain. Photographed not generated.`;
 // Три модели на выбор. style — как модель хочет формат и образцы.
 const MODELS = {
+  // fal — основной путь (если есть FAL_KEY); Magnific — запасной. credits = цена в тысячных долларах (как у Magnific: 1000 = $1).
   'seedream-5-5': { name: 'Seedream 5.5', credits: 40, style: 'seedream',
+    fal: { text: 'bytedance/seedream/v5.5/text-to-image', edit: 'bytedance/seedream/v5.5/edit', credits: 30 },
     text: env => env.SEEDREAM_ENDPOINT || '/v1/ai/text-to-image/seedream-v5-5',
     edit: env => env.SEEDREAM_EDIT_ENDPOINT || '/v1/ai/text-to-image/seedream-v5-5-edit' },
   'nano-banana-2-1': { name: 'Nano Banana 2.1', credits: 65, style: 'nano',
+    fal: { text: 'google/nano-banana-2.1', edit: 'google/nano-banana-2.1/edit', credits: 60 },
     text: env => env.NANO_ENDPOINT || '/v1/ai/text-to-image/nano-banana-2-1',
     edit: env => env.NANO_ENDPOINT || '/v1/ai/text-to-image/nano-banana-2-1' },
   'gpt-2-6': { name: 'GPT 2.6', credits: 135, style: 'gpt',
@@ -390,17 +394,50 @@ function buildPayload(m, prompt, aspect, refs) {
   if (refs.length) p.reference_images = refs;
   return p;
 }
+// ===== fal.ai =====
+const FAL_Q = 'https://queue.fal.run/';
+const viaFal = (env, m) => !!(env.FAL_KEY && m.fal);
+const priceOf = (env, m) => viaFal(env, m) ? m.fal.credits : m.credits;
+// Размер ~1.5K: у Seedream 5.5 на fal до 1.5K стоит $0.03, 2K — $0.0405.
+const FAL_SIZE = { square_1_1: [1440, 1440], widescreen_16_9: [1792, 1008], social_story_9_16: [1008, 1792], portrait_2_3: [1024, 1536],
+  traditional_3_4: [1152, 1536], standard_3_2: [1536, 1024], classic_4_3: [1536, 1152], cinematic_21_9: [2016, 864] };
+function falPayload(m, prompt, aspect, refs) {
+  const p = { prompt, num_images: 1 };
+  if (m.style === 'nano') { p.aspect_ratio = NANO_AR[aspect] || '9:16'; p.resolution = '2K'; p.output_format = 'png'; }
+  else { const [width, height] = FAL_SIZE[aspect] || FAL_SIZE.social_story_9_16; p.image_size = { width, height }; p.enable_safety_checker = true; }
+  if (refs.length) p.image_urls = refs;
+  return p;
+}
+async function falStart(env, m, prompt, aspect, refs) {
+  const r = await fetch(FAL_Q + (refs.length ? m.fal.edit : m.fal.text), { method: 'POST',
+    headers: { authorization: 'Key ' + env.FAL_KEY, 'content-type': 'application/json' }, body: JSON.stringify(falPayload(m, prompt, aspect, refs)) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || !d.request_id) return { error: true, status: r.status, detail: d ? JSON.stringify(d.detail || d).slice(0, 300) : '' };
+  return { id: d.request_id, status: d.status || 'IN_QUEUE', status_url: d.status_url, response_url: d.response_url };
+}
+async function falStatus(env, t) {
+  const h = { authorization: 'Key ' + env.FAL_KEY };
+  const r = await fetch(t.status_url, { headers: h });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d) return { error: true, status: r.status };
+  if (d.status !== 'COMPLETED') return { status: d.status };
+  const rr = await fetch(t.response_url, { headers: h });
+  const res = await rr.json().catch(() => null);
+  if (!rr.ok || !res) return { status: 'FAILED', detail: res ? JSON.stringify(res.detail || res).slice(0, 300) : '' };
+  const urls = (res.images || []).map(x => x && x.url).filter(Boolean);
+  return urls.length ? { status: 'COMPLETED', urls } : { status: 'FAILED', detail: 'no images' };
+}
 // Недоступные модели помечаются в KV (model_off_<id>) после ответа 404 или проверки /models?check=1.
 async function modelOff(env) {
   const off = {};
-  if (env.SPEND) for (const id of Object.keys(MODELS)) if (await env.SPEND.get('model_off_' + id)) off[id] = true;
+  if (env.SPEND) for (const id of Object.keys(MODELS)) if (!viaFal(env, MODELS[id]) && await env.SPEND.get('model_off_' + id)) off[id] = true;
   return off;
 }
 async function modelList(env) {
   const off = await modelOff(env);
   const shown = SLOTS.map(slot => slot.find(id => !off[id]) || slot[slot.length - 1]);
   const rec = (env.RECOMMEND || RECOMMEND_DEFAULT).split(',').map(x => x.trim()).find(id => shown.includes(id) && !off[id]) || shown.find(id => !off[id]);
-  return shown.map(id => ({ id, name: MODELS[id].name, credits: MODELS[id].credits, recommended: id === rec, available: !off[id] }));
+  return shown.map(id => ({ id, name: MODELS[id].name, credits: priceOf(env, MODELS[id]), via: viaFal(env, MODELS[id]) ? 'fal' : 'magnific', recommended: id === rec, available: !off[id] }));
 }
 // Проверка адресов: пустой запрос без prompt — Magnific отвечает 400 (адрес есть) или 404 (адреса нет). Картинка не создаётся.
 async function modelCheck(env) {
@@ -410,6 +447,7 @@ async function modelCheck(env) {
       const r = await fetch(MG + ep, { method: 'POST', headers: { 'x-magnific-api-key': env.MAGNIFIC_API_KEY || '', 'content-type': 'application/json' }, body: '{}' });
       out.push({ model: id, endpoint: ep, http: r.status, exists: r.status !== 404 });
     }
+    if (viaFal(env, m)) { out.push({ model: id, via: 'fal', endpoint: m.fal.text, exists: true }); continue; }
     const ok = out.filter(x => x.model === id).every(x => x.exists);
     if (env.SPEND) { if (ok) await env.SPEND.delete('model_off_' + id); else await env.SPEND.put('model_off_' + id, '1', { expirationTtl: 86400 }); }
   }
@@ -419,12 +457,12 @@ const dayKey = () => 'img_day_' + new Date().toISOString().slice(0, 10);
 async function imageCounts(env) {
   const day = env.SPEND ? parseInt(await env.SPEND.get(dayKey()) || '0', 10) : 0;
   const total = env.SPEND ? parseInt(await env.SPEND.get('img_total') || '0', 10) : 0;
-  return { enabled: !!env.MAGNIFIC_API_KEY, day, total,
+  return { enabled: !!(env.MAGNIFIC_API_KEY || env.FAL_KEY), fal: !!env.FAL_KEY, day, total,
     dayLimit: parseInt(env.IMAGE_DAILY_LIMIT || '20', 10), totalLimit: parseInt(env.IMAGE_TOTAL_LIMIT || '100', 10),
     models: await modelList(env) };
 }
 async function imageStart(env, body, headers, origin) {
-  if (!env.MAGNIFIC_API_KEY) return json({ error: 'no_magnific' }, 500, headers);
+  if (!env.MAGNIFIC_API_KEY && !env.FAL_KEY) return json({ error: 'no_magnific' }, 500, headers);
   if (!env.SPEND) return json({ error: 'no_kv', detail: 'Нужна привязка KV с именем SPEND: без неё лимит не работает' }, 500, headers);
   const kind = ['face', 'look', 'sheet', 'prop', 'location', 'keyframe'].includes(body.kind) ? body.kind : 'location';
   let prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 3200) : '';
@@ -439,6 +477,21 @@ async function imageStart(env, body, headers, origin) {
   if (c.total >= c.totalLimit) return json({ error: 'limit_total', images: c }, 429, headers);
   const modelId = MODELS[body.model] ? body.model : (await modelList(env)).find(x => x.recommended).id;
   const m = MODELS[modelId];
+  let falErr = null;
+  if (viaFal(env, m)) {
+    const f = await falStart(env, m, prompt, aspect, refs);
+    if (!f.error) {
+      await env.SPEND.put(dayKey(), String(c.day + 1), { expirationTtl: 3 * 86400 });
+      await env.SPEND.put('img_total', String(c.total + 1));
+      await env.SPEND.put('img_task_' + f.id, 'fal:' + JSON.stringify({ status_url: f.status_url, response_url: f.response_url }), { expirationTtl: 86400 });
+      return json({ task_id: f.id, status: f.status, model: modelId, model_name: m.name, credits: m.fal.credits, via: 'fal', aspect,
+        images: { ...c, day: c.day + 1, total: c.total + 1 } }, 200, headers);
+    }
+    falErr = f;   // fal не принял — пробуем запасной Magnific
+    if (!env.MAGNIFIC_API_KEY || (await env.SPEND.get('model_off_' + modelId)))
+      return json({ error: 'fal', status: f.status, model: modelId, detail: f.detail }, 502, headers);
+  }
+  if (!env.MAGNIFIC_API_KEY) return json({ error: 'no_magnific', model: modelId }, 500, headers);
   const endpoint = refs.length ? m.edit(env) : m.text(env);
   const payload = buildPayload(m, prompt, aspect, refs);
   const r = await fetch(MG + endpoint, { method: 'POST',
@@ -447,7 +500,7 @@ async function imageStart(env, body, headers, origin) {
   if (r.status === 404) await env.SPEND.put('model_off_' + modelId, '1', { expirationTtl: 86400 });
   if (r.status === 404) return json({ error: 'model_unavailable', images: await imageCounts(env), model: modelId, name: m.name, endpoint }, 502, headers);
   if (!r.ok || !d || !d.data || !d.data.task_id) {
-    return json({ error: 'magnific', status: r.status, model: modelId, detail: d ? (d.message || JSON.stringify(d).slice(0, 300)) : '' }, 502, headers);
+    return json({ error: 'magnific', status: r.status, model: modelId, detail: d ? (d.message || JSON.stringify(d).slice(0, 300)) : '', fal: falErr }, 502, headers);
   }
   await env.SPEND.put(dayKey(), String(c.day + 1), { expirationTtl: 3 * 86400 });
   await env.SPEND.put('img_total', String(c.total + 1));
@@ -457,26 +510,34 @@ async function imageStart(env, body, headers, origin) {
 }
 async function imageStatus(env, id, headers, origin) {
   if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return json({ error: 'bad_id' }, 400, headers);
-  if (!env.MAGNIFIC_API_KEY) return json({ error: 'no_magnific' }, 500, headers);
   const endpoint = (env.SPEND && await env.SPEND.get('img_task_' + id)) || null;
   if (!endpoint) return json({ error: 'unknown_task' }, 404, headers);   // чужие задачи не отдаём
   if (await env.SPEND.get('img_saved_' + id)) return json({ status: 'COMPLETED', urls: [origin + '/file/' + id] }, 200, headers);
+  if (endpoint.startsWith('fal:')) {
+    if (!env.FAL_KEY) return json({ error: 'no_fal' }, 500, headers);
+    const f = await falStatus(env, JSON.parse(endpoint.slice(4)));
+    if (f.error) return json({ error: 'fal', status: f.status }, 502, headers);
+    if (f.status !== 'COMPLETED') return json({ status: f.status, urls: [], detail: f.detail }, 200, headers);
+    return saveImage(env, id, f.urls, headers, origin);
+  }
+  if (!env.MAGNIFIC_API_KEY) return json({ error: 'no_magnific' }, 500, headers);
   const r = await fetch(MG + endpoint + '/' + id, { headers: { 'x-magnific-api-key': env.MAGNIFIC_API_KEY } });
   const d = await r.json().catch(() => null);
   if (!r.ok || !d || !d.data) return json({ error: 'magnific', status: r.status }, 502, headers);
   const gen = d.data.generated || [];
-  if (d.data.status === 'COMPLETED' && gen.length) {
-    // Сохраняем оригинал у себя: ссылка Magnific живёт 30 минут, а образец нужен всегда.
-    const img = await fetch(gen[0]);
-    if (img.ok) {
-      const buf = await img.arrayBuffer();
-      await env.SPEND.put('file_' + id, buf, { metadata: { ct: img.headers.get('content-type') || 'image/png' } });
-      await env.SPEND.put('img_saved_' + id, '1');
-      return json({ status: 'COMPLETED', urls: [origin + '/file/' + id] }, 200, headers);
-    }
-    return json({ status: 'COMPLETED', urls: gen, temporary: true }, 200, headers);
-  }
+  if (d.data.status === 'COMPLETED' && gen.length) return saveImage(env, id, gen, headers, origin);
   return json({ status: d.data.status, urls: [] }, 200, headers);
+}
+// Сохраняем оригинал у себя: чужие ссылки живут недолго, а образец нужен всегда.
+async function saveImage(env, id, gen, headers, origin) {
+  const img = await fetch(gen[0]);
+  if (img.ok) {
+    const buf = await img.arrayBuffer();
+    await env.SPEND.put('file_' + id, buf, { metadata: { ct: img.headers.get('content-type') || 'image/png' } });
+    await env.SPEND.put('img_saved_' + id, '1');
+    return json({ status: 'COMPLETED', urls: [origin + '/file/' + id] }, 200, headers);
+  }
+  return json({ status: 'COMPLETED', urls: gen, temporary: true }, 200, headers);
 }
 async function fileGet(env, id, headers) {
   if (!/^[A-Za-z0-9-]{8,64}$/.test(id) || !env.SPEND) return new Response('not found', { status: 404 });
