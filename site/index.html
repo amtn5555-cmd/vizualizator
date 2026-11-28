@@ -91,6 +91,12 @@ table.shots td:first-child{color:var(--muted);white-space:nowrap}
 .chip.primary:hover{background:#d65a3d}
 .chip.own{border-style:dashed;color:var(--muted);border-color:#c9bcae}
 .chip small{display:block;font-size:12px;opacity:.75}
+.chip.pic{display:flex;align-items:center;gap:12px;border-radius:16px;padding:6px 16px 6px 6px;text-align:left;width:100%;max-width:340px}
+.chip.pic img{width:76px;height:100px;object-fit:cover;border-radius:11px;flex:none;background:#eee}
+.chip.pic b{display:block;font-size:16px}
+.me .pic-me{display:flex;align-items:center;gap:10px}
+.me .pic-me img{width:54px;height:72px;object-fit:cover;border-radius:8px}
+.msg-pics{margin:6px 0 0}
 .typing{display:inline-flex;gap:4px;padding:14px 16px}
 .typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -291,8 +297,15 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
     options.forEach(o=>{
       const o2 = typeof o==='string'?{label:o}:o;
       const b=document.createElement('button'); b.className='chip'+(o2.primary?' primary':'');
-      b.innerHTML=o2.label+(o2.small?`<small>${o2.small}</small>`:'');
-      b.onclick=()=>finish(o2.label, o2.value ?? o2.label, null, false);
+      const pic = (typeof picsIn==='function' && !o2.small) ? picsIn(o2.label)[0] : null;   // вариант про картинку — показываем саму картинку
+      if(pic){
+        b.classList.add('pic'); b.classList.remove('primary');
+        b.innerHTML=`<img src="${esc(pic.a.url)}" alt=""><span><b>${esc(humanize(o2.label))}</b><small>${esc(pic.a.model||'')}</small></span>`;
+        b.onclick=()=>{ if(finished) return; finished=true; cleanup(); me('', `<div class="pic-me"><img src="${esc(pic.a.url)}" alt=""><span>${esc(humanize(o2.label))}</span></div>`); res({value:o2.label, own:false, label:o2.label}); };
+      } else {
+        b.innerHTML=o2.label+(o2.small?`<small>${o2.small}</small>`:'');
+        b.onclick=()=>finish(o2.label, o2.value ?? o2.label, null, false);
+      }
       box.appendChild(b);
     });
     if(own||free){
@@ -714,6 +727,28 @@ function draftList(){
   for(const a of (live.assets||[])){ if(a.kind==='photo') continue; const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1; if(!a.approved) out.push({label:k+'#'+n[k], a}); }
   return out;
 }
+/* Все картинки проекта с их «ярлыками», как их видит гид: вид:герой#N (и вид:герой — для утверждённой, photo:имя — для фото). */
+function picLabels(){
+  const n={}, out=[];
+  for(const a of (live.assets||[])){
+    if(!a.url) continue;
+    if(a.kind==='photo'){ out.push({label:'photo:'+a.subject, a, human:a.subject}); continue; }
+    const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1;
+    out.push({label:k+'#'+n[k], a, human:`${KIND_HY[a.kind]||a.kind} · ${a.subject} · թիվ ${n[k]}`});
+    if(a.approved) out.push({label:k, a, human:`${KIND_HY[a.kind]||a.kind} · ${a.subject} ✅`});
+  }
+  return out.sort((x,y)=>y.label.length-x.label.length);   // длинные первыми: «face:Ա#12» раньше «face:Ա#1» и «face:Ա»
+}
+function picsIn(text){
+  const t=String(text||''), found=[];
+  for(const p of picLabels()){ if(t.includes(p.label) && !found.some(f=>f.a===p.a || f.label.includes(p.label))) found.push(p); }
+  return found;
+}
+function humanize(text){
+  let t=String(text||'');
+  for(const p of picLabels()) t=t.split(p.label).join(p.human);
+  return t.replace(/«\s*»/g,'');
+}
 function applyApprove(t){
   const lab=(t&&t.approve_image||'').trim(); if(!lab) return false;
   const ds=draftList(); let d=ds.find(x=>x.label===lab);
@@ -774,7 +809,9 @@ async function liveRender(id, p, fresh){
     showTitle();
   }
   const row=document.createElement('div'); row.className='row';
-  row.innerHTML=`<div class="ava">${AVA}</div><div class="bubble">${md(p.message)}</div>`;
+  const inOpts=new Set((p.options||[]).flatMap(o=>picsIn(o).map(x=>x.a)));
+  const mPics=picsIn(p.message).filter(x=>!inOpts.has(x.a));
+  row.innerHTML=`<div class="ava">${AVA}</div><div class="bubble">${md(humanize(p.message))}${mPics.length?`<div class="thumbs msg-pics">${mPics.map(x=>`<a href="${esc(x.a.url)}" target="_blank" rel="noopener"><img src="${esc(x.a.url)}" alt=""><span>${esc(x.human)}</span></a>`).join('')}</div>`:''}</div>`;
   chat.appendChild(row); scroll();
   if(fresh && p.story_text && p.story_text.trim() && p.story_text!==live.lastStory){
     live.storyV++; live.lastStory=p.story_text;
