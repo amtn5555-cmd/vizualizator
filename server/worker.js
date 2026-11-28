@@ -365,6 +365,7 @@ const MODELS = {
     text: env => env.NANO_ENDPOINT || '/v1/ai/text-to-image/nano-banana-2-1',
     edit: env => env.NANO_ENDPOINT || '/v1/ai/text-to-image/nano-banana-2-1' },
   'gpt-2-6': { name: 'GPT 2.6', credits: 135, style: 'gpt',
+    fal: { text: 'openai/gpt-image-2.6/sunburst/text-to-image', edit: 'openai/gpt-image-2.6/sunburst/edit', credits: 70 },
     text: env => env.GPT_ENDPOINT || '/v1/ai/text-to-image/gpt-image-2-6',
     edit: env => env.GPT_EDIT_ENDPOINT || '/v1/ai/text-to-image/gpt-image-2-6-edit' },
   // Замены, пока новых версий нет в API (по документации Magnific они есть):
@@ -404,6 +405,7 @@ const FAL_SIZE = { square_1_1: [1440, 1440], widescreen_16_9: [1792, 1008], soci
 function falPayload(m, prompt, aspect, refs) {
   const p = { prompt, num_images: 1 };
   if (m.style === 'nano') { p.aspect_ratio = NANO_AR[aspect] || '9:16'; p.resolution = '2K'; p.output_format = 'png'; }
+  else if (m.style === 'gpt') { const [width, height] = FAL_SIZE[aspect] || FAL_SIZE.social_story_9_16; p.image_size = { width, height }; p.quality = 'medium'; p.output_format = 'png'; }
   else { const [width, height] = FAL_SIZE[aspect] || FAL_SIZE.social_story_9_16; p.image_size = { width, height }; p.enable_safety_checker = true; }
   if (refs.length) p.image_urls = refs;
   return p;
