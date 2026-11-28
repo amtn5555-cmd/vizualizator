@@ -611,12 +611,54 @@ function delProject(id){
 const KIND_HY={face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
 const ROLE_HY={face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
 const KIND_FMT={face:'3:4',look:'2:3',sheet:'16:9',prop:'1:1'};
+/* Утверждённый сценарий отдельной красивой страницей: печать / сохранить PDF / скачать. */
+function scriptHTML(){
+  const E=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const inl=t=>E(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/«([^»]*)»/g,'<q>«$1»</q>');
+  const lines=String(live.lastStory||'').replace(/\r/g,'').split('\n');
+  let body='', title=live.title||'', first=true;
+  for(let raw of lines){
+    const l=raw.trim().replace(/^#+\s*/,'').replace(/^\*\*(.*)\*\*$/,'$1');
+    if(!l){ continue; }
+    if(first){ first=false; body+=`<h1>${inl(l)}</h1>`; continue; }
+    if(/^(ՏԵՍԱՐԱՆ|ՏԵՍԱՐԱՆՆԵՐԻ|СЦЕНА|СПИСОК|SCENE)/i.test(l)){ body+=`<h2>${inl(l)}</h2>`; continue; }
+    let m=l.match(/^(\d+)\.\s*(.*)$/);
+    if(m){ body+=`<p class="beat"><span class="n">${m[1]}</span>${inl(m[2])}</p>`; continue; }
+    m=l.match(/^([A-ZА-ЯЁԱ-Ֆ][A-ZА-ЯЁԱ-Ֆ\- ]{1,30})(\s*\([^)]*\))?[.:]\s*(.*)$/u);
+    if(m){ body+=`<p class="line"><span class="who">${E(m[1])}</span>${m[2]?`<span class="how">${E(m[2].trim())}</span>`:''}<span class="say">${inl(m[3])}</span></p>`; continue; }
+    body+=`<p>${inl(l)}</p>`;
+  }
+  const meta=[live.title, live.format?('ձևաչափ '+live.format):''].filter(Boolean).join(' · ');
+  return `<!doctype html><html lang="hy"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${E(title||'Սցենար')}</title>
+<style>
+body{margin:0;background:#f3efe7;font:17px/1.6 Georgia,"Noto Serif Armenian","Times New Roman",serif;color:#222}
+.page{max-width:760px;margin:24px auto;background:#fff;padding:48px 56px;border-radius:6px;box-shadow:0 2px 18px rgba(0,0,0,.08)}
+.bar{max-width:760px;margin:16px auto 0;display:flex;gap:8px;flex-wrap:wrap}
+.bar button{font:15px system-ui,sans-serif;padding:9px 14px;border-radius:9px;border:1px solid #c9b48a;background:#fff8e8;cursor:pointer}
+.meta{font:13px system-ui,sans-serif;color:#8a7a5a;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+h1{font-size:30px;margin:0 0 24px;line-height:1.25}
+h2{font:600 15px system-ui,sans-serif;letter-spacing:.06em;color:#7a5a1e;border-top:1px solid #e6dcc6;padding-top:22px;margin:30px 0 12px}
+p{margin:0 0 10px}
+.beat{display:flex;gap:12px}.beat .n{flex:0 0 26px;color:#b49a66;font:600 14px system-ui,sans-serif;padding-top:3px;text-align:right}
+.line{margin:4px 0 12px 38px;padding:8px 14px;border-left:3px solid #e2c98f;background:#fbf7ee;border-radius:0 8px 8px 0}
+.who{display:block;font:700 13px system-ui,sans-serif;letter-spacing:.08em}.how{display:block;font-style:italic;color:#777;font-size:14px}.say{display:block}
+q{quotes:none}
+@media print{body{background:#fff}.bar{display:none}.page{box-shadow:none;margin:0;max-width:none;padding:0 8mm}h2{break-after:avoid}.line,.beat{break-inside:avoid}}
+</style></head><body>
+<div class="bar"><button onclick="print()">🖨 Տպել / PDF · печать или PDF</button><button onclick="(function(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+document.documentElement.outerHTML],{type:'text/html'}));a.download=(document.title||'scenario')+'.html';a.click();})()">⬇️ Ներբեռնել · скачать</button></div>
+<div class="page">${meta?`<div class="meta">${E(meta)}</div>`:''}${body}</div></body></html>`;
+}
+function openScript(){
+  const w=window.open('','_blank');
+  if(!w){ alert('Թույլ տվեք բացվող պատուհանները · разрешите всплывающие окна'); return; }
+  w.document.open(); w.document.write(scriptHTML()); w.document.close();
+}
 function stageRecord(i){
   let h='';
   if(i===0 && (live.title||live.format)) h+=`<div class="rec"><b>📁 Նախագիծ</b>${live.title?esc(live.title):''}${live.format?' · ձևաչափ '+esc(live.format):''}</div>`;
   const n=live.notes&&live.notes[i+1];
   if(n&&n.text) h+=`<div class="rec"><b>✅ ${esc(n.title||'Հաստատված է')}</b><div>${md(n.text)}</div></div>`;
-  if(i===0 && live.lastStory) h+=`<div class="rec"><b>📖 Պատմություն · ${live.turns.some(t=>t&&t.story_status==='approved')?'հաստատված ✅':'սևագիր'}</b><div class="story">${md(live.lastStory)}</div></div>`;
+  if(i===0 && live.lastStory) h+=`<div class="rec"><b>📖 Պատմություն · ${live.turns.some(t=>t&&t.story_status==='approved')?'հաստատված ✅':'սևագիր'}</b><button type="button" onclick="openScript()" style="display:block;margin:6px 0 8px;padding:8px 14px;border-radius:10px;border:1px solid #c9b48a;background:#fff8e8;cursor:pointer;font:inherit">📄 Բացել սցենարը առանձին էջով · открыть сценарий красиво (PDF / печать)</button><div class="story">${md(live.lastStory)}</div></div>`;
   const kinds = i===1?['face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
