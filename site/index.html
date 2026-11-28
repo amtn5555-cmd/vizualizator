@@ -424,7 +424,8 @@ const CAN_REC = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia
 const useRec = ()=> CAN_REC && !!liveServer();
 if(CAN_REC) micBtn.hidden=false;
 let mrec=null, mstream=null, vadTimer=null, actx=null;
-async function recStart(){
+// manual=true: нажали 🎤 сами — пауз не боимся, запись идёт до второго нажатия (максимум 3 минуты).
+async function recStart(manualMode){
   let micId=''; try{ micId=localStorage.getItem('viz_mic')||''; }catch(e){}
   try{ try{ mstream = await navigator.mediaDevices.getUserMedia({audio: micId? {deviceId:{exact:micId}} : true}); }
        catch(e1){ if(!micId) throw e1; mstream = await navigator.mediaDevices.getUserMedia({audio:true}); } }
@@ -451,7 +452,11 @@ async function recStart(){
     if(r>thr && now-t0>=400){ spoke=true; last=now; }
     peak=Math.max(r,peak*0.85); maxLvl=Math.max(maxLvl,r);
     const bars=Math.min(8,Math.round(peak/thr*2));
-    heard.innerHTML=`<span class="lvl"><i style="width:${Math.round(bars/8*100)}%"></i></span> Խոսեք… (🎤՝ ավարտել)<br><small>🎤 ${esc(micLabel)}</small>`;
+    const sec=Math.floor((now-t0)/1000), mmss=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    heard.innerHTML = manualMode
+      ? `<span class="lvl"><i style="width:${Math.round(bars/8*100)}%"></i></span> 🔴 ${mmss} · Խոսեք, կարող եք դադար տալ ու մտածել։ Ավարտելուց հետո սեղմեք 🎤<br><small>🎤 ${esc(micLabel)} · առավելագույնը 3:00</small>`
+      : `<span class="lvl"><i style="width:${Math.round(bars/8*100)}%"></i></span> Խոսեք… (🎤՝ ավարտել)<br><small>🎤 ${esc(micLabel)}</small>`;
+    if(manualMode){ if(now-t0>180000){ recManual(); recStop(); } return; }
     if((spoke && now-last>1200) || (!spoke && now-t0>12000) || now-t0>60000) recStop(); },100);
 }
 let recManual=()=>{};
@@ -489,12 +494,12 @@ async function recSend(blob, maxLvl, micLabel){
     heard.textContent=''; handleSpeech(txt);
   }catch(e){ heard.textContent='Ձայնը չճանաչվեց ('+(e.message||e)+')։ Կարող եք գրել։'; setTimeout(()=>{heard.textContent='';},6000); }
 }
-micBtn.onclick=()=>{ if(useRec()) return listening? (recManual(), recStop()) : startListen(); if(rec) return listening? stopListen() : startListen();
+micBtn.onclick=()=>{ if(useRec()) return listening? (recManual(), recStop()) : startListen(true); if(rec) return listening? stopListen() : startListen();
   heard.textContent='Ձայնային մուտքը աշխատում է կենդանի ռեժիմում։'; setTimeout(()=>{heard.textContent='';},4000); };
-function startListen(){
+function startListen(manualMode){
   if(listening) return;
   if('speechSynthesis' in window) speechSynthesis.cancel();
-  if(useRec()) return recStart();
+  if(useRec()) return recStart(manualMode===true);
   if(!rec) return;
   try{ rec.start(); listening=true; micBtn.classList.add('rec'); }catch(e){}
 }
