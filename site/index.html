@@ -794,10 +794,25 @@ function jobPlan(job){
   const aspect = KIND_FMT[job.kind] || (job.aspect==='project' || !job.aspect ? (live.format||'9:16') : job.aspect);
   return {job, kind:job.kind, subject:subj, refs:refs.slice(0,5), aspect};
 }
+/* Пример и «зачем» перед каждой генерацией. Картинки лежат в examples/<вид>.jpg (выдуманный герой, не TDR). */
+const KIND_EX={
+  face:'Դեմքը հերոսի «անձնագիրն» է. միայն դրանով է հերոսը նույնը մնում բոլոր հաջորդ նկարներում։ · Лицо — «паспорт» героя: по нему он остаётся одинаковым во всех следующих кадрах.',
+  look:'Տեսքը ամբողջ հասակով ամրագրում է կազմվածքը և հագուստը, որ հերոսը բոլոր տեսարաններում նույն կերպ հագնված լինի։ · Облик в полный рост фиксирует фигуру и одежду, чтобы герой был одет одинаково во всех сценах.',
+  sheet:'Երեք պատկեր՝ առջևից, հետևից և դեմքը մոտիկից։ Դրանցով մոդելը հերոսին ճիշտ կնկարի ցանկացած անկյունից։ · Три вида: спереди, сзади и лицо крупно. По ним модель правильно нарисует героя с любого ракурса.',
+  prop:'Կարևոր առարկան առանձին, որ ամեն կադրում նույնը լինի։ · Важный предмет отдельно, чтобы в каждом кадре он был одинаковым.',
+  location:'Վայրը առանց մարդկանց։ Հետո հերոսներին կդնենք դրա մեջ, և վայրը չի փոխվի տեսարանից տեսարան։ · Место без людей: потом поставим в него героев, и локация не будет меняться от сцены к сцене.',
+  keyframe:'Տեսարանի առաջին կադրը՝ հերոսը իր վայրում։ Դրանից հետո կստեղծվի տեսանյութը։ · Первый кадр сцены: герой в своей локации. Из него потом делается видео.'};
+function exampleBlock(kind){
+  if(!KIND_EX[kind]) return '';
+  return `<div class="rec" style="margin:6px 0 10px"><b>💡 Ինչի համար է · зачем это</b><div class="cap">${esc(KIND_EX[kind])}</div>
+    <a href="examples/${kind}.jpg" target="_blank" rel="noopener"><img src="examples/${kind}.jpg" alt="" onerror="this.parentNode.remove()" style="display:block;max-width:100%;max-height:220px;margin-top:6px;border-radius:10px"></a>
+    <div class="cap">Օրինակ, թե ինչպես կլինի · пример, как это будет выглядеть</div></div>`;
+}
 function planCard(plan){
   const th=plan.refs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(ROLE_HY[a.kind]||'')} ← ${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('');
   return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու · что нарисую</span>
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
+    ${exampleBlock(plan.kind)}
     <p class="cap">Ձևաչափ ${esc(plan.aspect)}${plan.refs.length?' · նմուշներով':''}</p>
     <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
