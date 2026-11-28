@@ -91,6 +91,12 @@ table.shots td:first-child{color:var(--muted);white-space:nowrap}
 .chip.primary:hover{background:#d65a3d}
 .chip.own{border-style:dashed;color:var(--muted);border-color:#c9bcae}
 .chip small{display:block;font-size:12px;opacity:.75}
+.att{display:flex;gap:10px;padding:10px 12px 2px;overflow-x:auto;align-items:center}
+.att[hidden]{display:none}
+.att .t{position:relative;flex:none}
+.att .t img,.att .t video{width:68px;height:68px;object-fit:cover;border-radius:12px;display:block;border:1px solid #e6ddd2}
+.att .t button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#3b332d;color:#fff;font-size:12px;line-height:20px;padding:0;cursor:pointer}
+.att .hint2{font-size:12.5px;color:var(--muted);line-height:1.3}
 .chip.pic{display:flex;align-items:center;gap:12px;border-radius:16px;padding:6px 16px 6px 6px;text-align:left;width:100%;max-width:340px}
 .chip.pic img{width:76px;height:100px;object-fit:cover;border-radius:11px;flex:none;background:#eee}
 .chip.pic b{display:block;font-size:16px}
@@ -193,6 +199,7 @@ svg.pt .tw{animation:tw 3s ease-in-out infinite}
   <main id="chat"></main>
   <footer>
     <div class="stages" id="stages"></div>
+    <div class="att" id="att" hidden></div>
     <div class="inp">
       <button class="clip" id="clip" title="Կցել լուսանկար կամ տեսանյութ">📎</button><input type="file" id="file" accept="image/*,video/*" multiple hidden>
       <input id="inp" placeholder="Ընտրեք պատասխանը ↑" disabled autocomplete="off">
@@ -292,7 +299,8 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
       inp.placeholder='Ընտրեք պատասխանը ↑'; inp.onkeydown=null; sendBtn.onclick=null; };
     const goBack=(label)=>{ if(finished) return; finished=true; cleanup(); me(label||'↩ Հետ'); rej(BACK); };
     const finish=(label,value,extra,isOwn)=>{ if(finished) return;
-      if(isOwn && !extra && isBackText(label) && hist.length){ goBack(label); return; }
+      if(isOwn && !extra && isBackText(label) && hist.length && !(pendingFiles&&pendingFiles.length)){ goBack(label); return; }
+      if(pendingFiles && pendingFiles.length && !extra){ extra=mediaHtml(pendingFiles); document.getElementById('att').hidden=true; }
       finished=true; cleanup(); me(label, extra); res({value, own:isOwn, label}); };
     options.forEach(o=>{
       const o2 = typeof o==='string'?{label:o}:o;
@@ -316,7 +324,9 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
         box.appendChild(b);
       }
       inp.disabled=false; inp.placeholder=placeholder; inp.focus({preventScroll:true});
-      const go=()=>{const v=inp.value.trim(); if(v) finish(v, v, null, true);};
+      const go=()=>{const v=inp.value.trim();
+        if(pendingFiles && pendingFiles.length){ const l='📎 '+(v||'Ռեֆերենս'); finish(l, l, null, true); return; }
+        if(v) finish(v, v, null, true);};
       sendBtn.disabled=false; sendBtn.onclick=go; inp.onkeydown=e=>{if(e.key==='Enter')go();};
       ownHandler=(label,extra)=>finish(label,label,extra,true);
     }
@@ -512,11 +522,28 @@ function attachFiles(files){
   state.refs=(state.refs||[]).concat(files.map(f=>f.name));
   const extra='<div class="media">'+files.map(f=>{const u=URL.createObjectURL(f);
     return f.type.startsWith('video')?`<video src="${u}" muted playsinline controls></video>`:`<img src="${u}" alt="">`;}).join('')+'</div>';
-  if(typeof live!=='undefined' && live.on) pendingFiles=files;
+  if(typeof live!=='undefined' && live.on){
+    pendingFiles=(pendingFiles||[]).concat(files); renderAtt();
+    inp.disabled=false; sendBtn.disabled=false;
+    inp.placeholder='Մեկնաբանություն լուսանկարին… · комментарий к фото'; inp.focus({preventScroll:true});
+    return;
+  }
   const label='📎 Ռեֆերենս'+(files.length>1?` (${files.length})`:'');
   if(ownHandler){ ownHandler(label, extra); }
   else { me(label, extra); say('Ստացա ռեֆերենսը 👍 Կհաշվի առնեմ այն հաջորդ քայլերում։', runId).catch(()=>{}); }
 }
+function mediaHtml(files){ return '<div class="media">'+files.map(f=>{const u=URL.createObjectURL(f);
+  return f.type.startsWith('video')?`<video src="${u}" muted playsinline controls></video>`:`<img src="${u}" alt="">`;}).join('')+'</div>'; }
+/* Прикреплённые фото ждут над полем ввода: можно дописать комментарий, убрать лишнее ✕ и только потом отправить. */
+function renderAtt(){
+  const box=document.getElementById('att'); const fs=pendingFiles||[];
+  if(!fs.length){ box.hidden=true; box.innerHTML=''; return; }
+  box.hidden=false;
+  box.innerHTML=fs.map((f,i)=>{ const u=URL.createObjectURL(f);
+    return `<div class="t">${f.type.startsWith('video')?`<video src="${u}" muted></video>`:`<img src="${u}" alt="">`}<button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`; }).join('')
+    +'<div class="hint2">Գրեք մեկնաբանություն և սեղմեք ➤<br>Напишите комментарий и нажмите ➤</div>';
+}
+function dropAtt(i){ pendingFiles.splice(i,1); if(!pendingFiles.length) pendingFiles=null; renderAtt(); }
 fileInp.onchange=()=>{ const files=[...fileInp.files]; fileInp.value=''; attachFiles(files); };
 
 /* ---------- Примеры (нейтральные иллюстрации, только как пример) ---------- */
@@ -749,6 +776,12 @@ function humanize(text){
   for(const p of picLabels()) t=t.split(p.label).join(p.human);
   return t.replace(/«\s*»/g,'');
 }
+/* Пока у героя есть нарисованные, но не утверждённые варианты — всегда даём выбрать их картинкой, даже если гид забыл. */
+function autoPicks(cur){
+  if((cur.options||[]).some(o=>picsIn(o).length)) return [];
+  const appr=new Set((live.assets||[]).filter(a=>a.approved).map(a=>a.kind+':'+a.subject));
+  return draftList().filter(d=>!appr.has(d.a.kind+':'+d.a.subject)).slice(-4).reverse().map(d=>'✅ Հաստատել '+d.label);
+}
 function applyApprove(t){
   const lab=(t&&t.approve_image||'').trim(); if(!lab) return false;
   const ds=draftList(); let d=ds.find(x=>x.label===lab);
@@ -942,8 +975,9 @@ async function liveFlow(id){
           if(plan.missing){ if(!cur.plan_shown){ sys('🎨 '+plan.missing); cur.plan_shown=true; } plan=null; }
           else if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
         }
-        const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : []).concat(cur.options||[]);
+        const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : []).concat(autoPicks(cur), cur.options||[]);
         r = await prompt(id,{options:opts, own:true, free:true, placeholder:cur.input_hint||'Իմ պատասխանը…'});
+        { const m=r.label.match(/^✅ Հաստատել (\S+:\S+#\d+)/); if(m && applyApprove({approve_image:m[1], image_job:cur.image_job})) liveSave(); }
         const pick = plan && modelByLabel(r.label, drawLabel);
         if(pick){
           const res = await drawLoop(id, plan, pick);
@@ -961,10 +995,12 @@ async function liveFlow(id){
         liveSave();
       }
     }
-    if(r.label.startsWith('📎') && pendingFiles){
-      const saved = await uploadPhotos(pendingFiles);
-      userContent = (await fileBlocks(pendingFiles)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'+(saved.length?' (Հավելվածը պահպանեց այն որպես նմուշ՝ '+saved.join(', ')+'։ Կարելի է օգտագործել նկարելիս, օրինակ՝ դեմքի համար։)':'')}]);
-      pendingFiles=null;
+    if(pendingFiles && pendingFiles.length){
+      const files=pendingFiles; pendingFiles=null; renderAtt();
+      const comment=r.label.replace(/^📎\s*/,'').replace(/^Ռեֆերենս$/,'').trim();
+      const saved = await uploadPhotos(files);
+      userContent = (await fileBlocks(files)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
+        +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')}]);
     } else userContent = r.label;
   }
 }
