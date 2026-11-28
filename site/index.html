@@ -104,12 +104,20 @@ footer{border-top:1px solid var(--line);background:var(--bg);padding:10px 12px c
 .send:disabled{background:#d9cfc5;cursor:default}
 .hint{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
 .sheet-bg{position:fixed;inset:0;background:rgba(30,20,10,.35);display:none;z-index:20}
-.sheet{position:fixed;left:0;right:0;margin:0 auto;bottom:0;transform:translateY(100%);width:100%;max-width:560px;background:#fff;
-  border-radius:22px 22px 0 0;padding:18px 18px calc(22px + env(safe-area-inset-bottom));z-index:21;transition:transform .3s}
+.sheet{position:fixed;left:0;right:0;margin:0 auto;bottom:0;transform:translateY(110%);width:100%;max-width:560px;background:#fff;
+  border-radius:22px 22px 0 0;padding:0 18px calc(22px + env(safe-area-inset-bottom));z-index:21;transition:transform .3s;
+  max-height:86vh;max-height:86dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-shadow:0 -6px 30px rgba(0,0,0,.12)}
+.sheet .sheet-top{position:sticky;top:0;z-index:2;background:#fff;display:flex;justify-content:center;padding:8px 0 2px;margin:0 -18px}
+.sheet .sheet-top:before{content:"";width:40px;height:5px;border-radius:3px;background:#e2d9ce}
 .sheet.open{transform:translateY(0)}
 .sheet h3{margin:0 0 6px}
 .sheet p{margin:6px 0;color:#4a413a}
-.sheet .x{float:right;border:0;background:none;font-size:22px;color:var(--muted);cursor:pointer}
+.sheet .x{position:absolute;right:12px;top:8px;width:34px;height:34px;border-radius:50%;border:0;background:#f1ebe3;font-size:20px;line-height:34px;color:#5c5047;cursor:pointer;padding:0}
+.sheet h3{padding-right:40px}
+.story-card{background:#fff;border:1px solid #ece4da;border-radius:12px;padding:14px 16px;margin-top:6px}
+.story-card .st{font:700 20px/1.25 Georgia,serif;margin:2px 0 4px}
+.story-card .sm{font-size:13px;color:var(--muted)}
+.story-card .sl{margin:8px 0 0;color:#4a413a;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .vbtn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap;flex:none}
 .vbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .restart{margin-left:0!important}
@@ -190,7 +198,7 @@ svg.pt .tw{animation:tw 3s ease-in-out infinite}
   </footer>
 </div>
 <div class="sheet-bg" id="sheetBg" onclick="closeSheet()"></div>
-<div class="sheet" id="sheet"><button class="x" onclick="closeSheet()">×</button><div id="sheetBody"></div></div>
+<div class="sheet" id="sheet"><div class="sheet-top"><button class="x" onclick="closeSheet()" aria-label="Փակել">✕</button></div><div id="sheetBody"></div></div>
 
 <script>
 
@@ -658,17 +666,26 @@ function downloadScript(){
   a.download=(live.title||'scenario').replace(/[\\/:*?"<>|]/g,'')+'.html'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
 }
 function openScript(){
-  closeScript();
+  closeScript(); if(document.getElementById('sheet').classList.contains('open')) closeSheet();
   const o=document.createElement('div'); o.id='scrOv';
   o.innerHTML=`<div class="scr-bar"><button onclick="closeScript()">✕ Փակել · закрыть</button><button onclick="window.print()">🖨 PDF / տպել · печать</button><button onclick="downloadScript()">⬇️ Ներբեռնել · скачать</button></div><div class="scr-page scr">${scriptBody()}</div>`;
   document.body.appendChild(o); document.body.classList.add('scr-open');
 }
 function stageRecord(i){
   let h='';
-  if(i===0 && (live.title||live.format)) h+=`<div class="rec"><b>📁 Նախագիծ</b>${live.title?esc(live.title):''}${live.format?' · ձևաչափ '+esc(live.format):''}</div>`;
+  const story = i===0 && live.lastStory;
+  if(i===0 && !story && (live.title||live.format)) h+=`<div class="rec"><b>📁 Նախագիծ</b>${live.title?esc(live.title):''}${live.format?' · ձևաչափ '+esc(live.format):''}</div>`;
   const n=live.notes&&live.notes[i+1];
-  if(n&&n.text) h+=`<div class="rec"><b>✅ ${esc(n.title||'Հաստատված է')}</b><div>${md(n.text)}</div></div>`;
-  if(i===0 && live.lastStory) h+=`<div class="rec"><b>📖 Պատմություն · ${live.turns.some(t=>t&&t.story_status==='approved')?'հաստատված ✅':'սևագիր'}</b><div class="scr scr-mini">${scriptBody()}</div><button type="button" class="scr-btn" onclick="openScript()">📄 Բացել ամբողջ սցենարը · открыть весь сценарий (PDF / печать)</button></div>`;
+  if(n&&n.text&&!story) h+=`<div class="rec"><b>✅ ${esc(n.title||'Հաստատված է')}</b><div>${md(n.text)}</div></div>`;
+  if(story){
+    const ok=live.turns.some(t=>t&&t.story_status==='approved');
+    const lines=String(live.lastStory).split('\n').map(l=>l.trim().replace(/^#+\s*/,'').replace(/\*\*/g,'')).filter(Boolean);
+    const title=live.title||lines[0]||'Սցենար';
+    const log=lines.find((l,k)=>k>0 && l.length>40 && !/^(ՏԵՍԱՐԱՆ|СЦЕНА|SCENE|\d+\.)/i.test(l))||'';
+    h+=`<div class="story-card"><div class="sm">📖 Պատմություն · ${ok?'հաստատված ✅':'սևագիր'}${live.format?' · '+esc(live.format):''}</div>
+      <div class="st">${esc(title.replace(/^[«"]|[»"]$/g,''))}</div>${log?`<p class="sl">${esc(log)}</p>`:''}
+      <button type="button" class="scr-btn" onclick="openScript()">📄 Բացել սցենարը · открыть сценарий</button></div>`;
+  }
   const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
