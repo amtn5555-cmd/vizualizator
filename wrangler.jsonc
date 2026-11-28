@@ -1,0 +1,15 @@
+// Cloudflare Worker «vizualizator» (сервер Визуализатора).
+// Секреты (ANTHROPIC_API_KEY, ACCESS_CODE, ADMIN_KEY, ELEVENLABS_API_KEY, MAGNIFIC_API_KEY)
+// хранятся только в Cloudflare и сюда НЕ пишутся. Текстовые переменные из дашборда сохраняются (keep_vars).
+{
+  "name": "vizualizator",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "ai": { "binding": "AI" },
+  "kv_namespaces": [
+    // id подставляет GitHub Action по имени неймспейса viz-spend
+    { "binding": "SPEND", "id": "__SPEND_KV_ID__" }
+  ]
+}

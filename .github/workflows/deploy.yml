@@ -1,0 +1,37 @@
+name: Deploy to Cloudflare
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Find account and KV namespace
+        run: |
+          set -euo pipefail
+          api() { curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
+          ACCOUNT_ID=$(api "/accounts" | jq -r '.result[0].id')
+          [ -n "$ACCOUNT_ID" ] && [ "$ACCOUNT_ID" != null ] || { echo "Токен не видит аккаунт Cloudflare"; exit 1; }
+          KV_ID=$(api "/accounts/$ACCOUNT_ID/storage/kv/namespaces?per_page=100" | jq -r '.result[] | select(.title=="viz-spend") | .id' | head -1)
+          [ -n "$KV_ID" ] || { echo "Не найден KV namespace viz-spend"; exit 1; }
+          BRANCH=$(api "/accounts/$ACCOUNT_ID/pages/projects/vizualizator-site" | jq -r '.result.production_branch // "main"')
+          sed -i "s/__SPEND_KV_ID__/$KV_ID/" wrangler.jsonc
+          echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "PAGES_BRANCH=$BRANCH" >> "$GITHUB_ENV"
+
+      - name: Deploy server (Worker vizualizator)
+        run: npx --yes wrangler@4 deploy
+
+      - name: Deploy site (Pages vizualizator-site)
+        run: npx --yes wrangler@4 pages deploy site --project-name vizualizator-site --branch "$PAGES_BRANCH" --commit-dirty=true

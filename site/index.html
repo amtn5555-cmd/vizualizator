@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbf7f2">
+<title>Վիզուալիզատոր — նախատիպ</title>
+<style>
+:root{
+  --bg:#fbf7f2; --panel:#ffffff; --ink:#2a2420; --muted:#7d7168; --line:#ece4da;
+  --accent:#e2684a; --accent-soft:#fde9e2; --ok:#3f9d6b; --ok-soft:#e3f4ea;
+  --guide:#f4eee7; --me:#2f2a26; --radius:18px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;line-height:1.45}
+.app{max-width:760px;margin:0 auto;height:100%;height:100dvh;display:flex;flex-direction:column}
+header{position:sticky;top:0;z-index:5;background:rgba(251,247,242,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 14px 8px}
+.top{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#f08a5d,#e2684a 55%,#b94f8a);
+  display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;flex:none}
+.title{font-weight:700;font-size:17px}
+.sub{font-size:12.5px;color:var(--muted)}
+.restart{margin-left:auto;white-space:nowrap;flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;
+  font-size:13px;color:var(--muted);cursor:pointer}
+.stages{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
+.stages::-webkit-scrollbar{display:none}
+@media(min-width:700px){.stages{flex-wrap:wrap;justify-content:center}}
+.pill{flex:none;display:flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;
+  border-radius:999px;padding:5px 10px;font-size:12.5px;color:var(--muted);cursor:pointer;transition:all .25s}
+.pill .n{width:18px;height:18px;border-radius:50%;background:var(--line);color:var(--muted);display:grid;place-items:center;font-size:11px;font-weight:700}
+.pill.now{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+.pill.now .n{background:var(--accent);color:#fff}
+.pill.done{color:var(--ok)}
+.pill.done .n{background:var(--ok);color:#fff}
+.rec{background:#f3f8f1;border:1px solid #d6e7cf;border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14.5px}
+.rec>b{display:block;margin-bottom:4px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.thumbs a{width:31%;min-width:90px;font-size:12px;color:inherit;text-decoration:none;line-height:1.25}
+.thumbs img{width:100%;border-radius:8px;display:block;margin-bottom:3px;background:#eee}
+.plist{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.pitem{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;cursor:pointer}
+.pitem.cur{border-color:var(--accent);background:var(--accent-soft)}
+.pitem .pt{flex:1}.pitem .pt small{display:block;color:var(--muted)}
+.pitem .del{border:none;background:none;font-size:16px;cursor:pointer;opacity:.6}
+.pbtn{width:100%;padding:12px;border-radius:12px;border:1px dashed var(--accent);background:#fff;color:var(--accent);font-size:15px;cursor:pointer}
+details.about{margin-top:10px} details.about summary{cursor:pointer;color:var(--muted)}
+main{flex:1;overflow-y:auto;padding:16px 14px 20px;-webkit-overflow-scrolling:touch}
+.row{display:flex;gap:8px;margin:8px 0;align-items:flex-end;animation:pop .28s ease-out}
+.row.me{justify-content:flex-end}
+.ava{width:30px;height:30px;border-radius:50%;flex:none;background:linear-gradient(135deg,#f08a5d,#b94f8a);
+  color:#fff;display:grid;place-items:center;font-size:15px}
+.bubble{max-width:84%;padding:10px 14px;border-radius:var(--radius);background:var(--guide);border-bottom-left-radius:6px}
+.me .bubble{background:var(--me);color:#fff;border-radius:var(--radius);border-bottom-right-radius:6px}
+.bubble b{font-weight:650}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
+  max-width:min(92%,440px);box-shadow:0 2px 10px rgba(60,40,20,.05)}
+.card .body{padding:12px 14px}
+.card h4{margin:0 0 6px;font-size:15px}
+.card .tag{display:inline-block;font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 8px;margin-bottom:6px}
+.card img,.card video{display:block;width:100%;height:auto;background:#ddd}
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line)}
+.gallery img{aspect-ratio:3/4;object-fit:cover}
+.cap{font-size:12.5px;color:var(--muted);margin-top:6px}
+.road{list-style:none;margin:0;padding:4px 0}
+.road li{display:flex;gap:10px;padding:9px 14px;border-top:1px solid var(--line)}
+.road li:first-child{border-top:0}
+.road .ic{font-size:20px;width:26px;text-align:center;flex:none}
+.road .t{font-weight:650;font-size:14.5px}
+.road .d{font-size:13px;color:var(--muted)}
+.road li.tap{cursor:pointer;transition:background .15s}
+.road li.tap:hover,.road li.tap:active{background:var(--accent-soft)}
+.road .chev{color:var(--accent);font-size:22px;align-self:center;flex:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.kv div:nth-child(odd){color:var(--muted)}
+.beats{margin:0;padding-left:18px;font-size:14px}
+.beats li{margin:4px 0}
+table.shots{width:100%;border-collapse:collapse;font-size:13px}
+table.shots td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+table.shots td:first-child{color:var(--muted);white-space:nowrap}
+.price{background:#fff7e6;border:1px solid #f3dfb2;border-radius:12px;padding:8px 10px;font-size:13.5px;margin-top:8px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px 38px;animation:pop .28s ease-out}
+.chip{border:1.5px solid var(--accent);color:var(--accent);background:#fff;border-radius:999px;padding:9px 15px;
+  font-size:15px;cursor:pointer;transition:transform .1s,background .2s}
+.chip:hover{background:var(--accent-soft)}
+.chip:active{transform:scale(.96)}
+.chip.primary{background:var(--accent);color:#fff}
+.chip.primary:hover{background:#d65a3d}
+.chip.own{border-style:dashed;color:var(--muted);border-color:#c9bcae}
+.chip small{display:block;font-size:12px;opacity:.75}
+.typing{display:inline-flex;gap:4px;padding:14px 16px}
+.typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+footer{border-top:1px solid var(--line);background:var(--bg);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.inp{display:flex;gap:8px}
+@media(max-width:480px){.inp{gap:6px}.inp .clip,.inp .mic,.inp .send{width:42px;height:42px;font-size:18px}.inp input{padding:11px 14px}}
+.inp input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:12px 16px;font-size:16px;background:#fff;outline:none}
+.inp input:focus{border-color:var(--accent)}
+.inp input:disabled{background:#f3eee8}
+.send{width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:20px;cursor:pointer;flex:none}
+.send:disabled{background:#d9cfc5;cursor:default}
+.hint{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+.sheet-bg{position:fixed;inset:0;background:rgba(30,20,10,.35);display:none;z-index:20}
+.sheet{position:fixed;left:0;right:0;margin:0 auto;bottom:0;transform:translateY(100%);width:100%;max-width:560px;background:#fff;
+  border-radius:22px 22px 0 0;padding:18px 18px calc(22px + env(safe-area-inset-bottom));z-index:21;transition:transform .3s}
+.sheet.open{transform:translateY(0)}
+.sheet h3{margin:0 0 6px}
+.sheet p{margin:6px 0;color:#4a413a}
+.sheet .x{float:right;border:0;background:none;font-size:22px;color:var(--muted);cursor:pointer}
+.vbtn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap;flex:none}
+.vbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.restart{margin-left:0!important}
+.top .sp{margin-left:auto}
+.clip{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px;cursor:pointer;flex:none}
+.clip:hover{background:var(--accent-soft)}
+.media{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px;margin-top:6px}
+.media img,.media video{width:100%;border-radius:10px;display:block;max-height:180px;object-fit:cover;background:#000}
+.mic{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--accent);background:#fff;color:var(--accent);font-size:20px;cursor:pointer;flex:none}
+.mic.rec{background:#e5484d;border-color:#e5484d;color:#fff;animation:pulse 1.2s infinite}
+.mic[hidden]{display:none}
+.heard{font-size:12.5px;color:var(--accent);text-align:center;min-height:0;margin-top:4px}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.5)}70%{box-shadow:0 0 0 12px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}
+.sys{text-align:center;font-size:12.5px;color:var(--muted);margin:10px 0;animation:pop .28s ease-out}
+.chip.back{border-color:#c9bcae;color:var(--muted);background:#f6f1ea}
+.chip.back:hover{background:#efe7dc}
+.exwrap svg{display:block;width:100%;height:auto}
+.tag.ex{color:#6b5f55;background:#efe7dc}
+.ph{border:2px dashed #e2d6c8;border-radius:14px;height:120px;display:grid;place-items:center;align-content:center;gap:4px;color:#b7a898;font-size:28px;margin:6px 0 10px}
+.ph div{font-size:13px}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
+
+.logo{background:#0b0a22;overflow:hidden;padding:0} .logo svg,.ava svg{width:100%;height:100%;display:block}
+.ava{background:#0b0a22;overflow:hidden;box-shadow:0 0 0 1px rgba(124,140,255,.35),0 2px 10px rgba(124,140,255,.25)}
+.road .ic{width:38px;height:38px;border-radius:11px;overflow:hidden;font-size:0;box-shadow:0 0 0 1px rgba(124,140,255,.25)}
+.road .ic svg{width:100%;height:100%;display:block}
+.hic{display:inline-block;width:34px;height:34px;border-radius:10px;overflow:hidden;vertical-align:middle;margin-right:4px}.hic svg{width:100%;height:100%;display:block}
+.exwrap svg{width:100%;height:auto;display:block}
+.ph svg{width:44px;height:44px;border-radius:50%;margin:0 auto 6px;display:block}
+svg.pt .tw{animation:tw 3s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.25}50%{opacity:1}}
+.mode{flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 10px;font-size:12.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.mode.on{border-color:#7c8cff;color:#4b55c9;background:#eef0ff}
+.story p{margin:6px 0} .story{font-size:14.5px}
+@media (max-width:480px){.vbtn .vt{display:none}.mode{padding:5px 8px;font-size:11.5px}}
+.top>div:nth-child(2){min-width:0;overflow:hidden}.top .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvl{display:inline-block;width:90px;height:8px;border-radius:4px;background:#eadfd3;vertical-align:middle;overflow:hidden;margin-right:6px}.lvl i{display:block;height:100%;background:linear-gradient(90deg,#5ef2ff,#b06bff);transition:width .1s}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="top">
+      <div class="logo" id="logo"></div>
+      <div><div class="title">Վիզուալիզատոր</div><div class="sub">AI-վիդեոյի ուղեցույց · նախատիպ</div></div>
+      <span class="sp"></span><button class="vbtn" id="vbtn" onclick="toggleVoice()">🔇<span class="vt"> Ձայն</span></button><button class="mode" id="modeBadge" onclick="openSettings()">⚙ Դեմո</button><button class="restart" onclick="openProjects()" title="Նախագծեր · Проекты">📁</button>
+    </div>
+  </header>
+  <main id="chat"></main>
+  <footer>
+    <div class="stages" id="stages"></div>
+    <div class="inp">
+      <button class="clip" id="clip" title="Կցել լուսանկար կամ տեսանյութ">📎</button><input type="file" id="file" accept="image/*,video/*" multiple hidden>
+      <input id="inp" placeholder="Ընտրեք պատասխանը ↑" disabled autocomplete="off">
+      <button class="mic" id="mic" hidden title="Պատասխանել ձայնով">🎤</button>
+      <button class="send" id="send" disabled>➤</button>
+    </div>
+    <div class="heard" id="heard"></div>
+    <div class="hint" id="hint">Նախատիպ. պատասխանները նախապես պատրաստված են, գեներացիաներ չկան։ 📎՝ կցել լուսանկար կամ տեսանյութ · 🔇 Ձայն՝ ձայնային զրույց</div>
+  </footer>
+</div>
+<div class="sheet-bg" id="sheetBg" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet"><button class="x" onclick="closeSheet()">×</button><div id="sheetBody"></div></div>
+
+<script>
+
+const STAGES = [
+  {ic:"✍️", t:"Սցենար", d:"Գաղափարը դառնում է պատմություն՝ սկիզբ, շրջադարձ, ավարտ, հերոսների խոսքեր։",
+   long:"Դուք պատմում եք գաղափարը Ձեր բառերով։ Ես հարցեր եմ տալիս և գրում եմ վայրկյան առ վայրկյան պլանը՝ ինչ է կատարվում, ով ինչ է ասում, ինչով է ավարտվում։ Ոչինչ չենք նկարում, մինչև Դուք «այո» չասեք սցենարին։"},
+  {ic:"🧑", t:"Կերպարներ", d:"Յուրաքանչյուր հերոսի դեմքն ու հագուստը, որպեսզի նա բոլոր կադրերում նույնը լինի։",
+   long:"Յուրաքանչյուր հերոսի համար պատրաստում ենք «նմուշ»՝ դեմքը մոտիկից և ամբողջ հասակով, մոխրագույն ֆոնի վրա։ Գեներատորը դեմքը վերցնում է միայն այստեղից, ուստի հերոսը կադրից կադր չի փոխվում։"},
+  {ic:"🏛️", t:"Լոկացիաներ", d:"Գործողության վայրերը և կարևոր առարկաները։",
+   long:"Սենյակ, փողոց, սրճարան. յուրաքանչյուր վայր նկարում ենք մեկ նկարով։ Կարևոր առարկաները (մատանի, լուսանկար, հեռախոս) նույնպես առանձին, որպեսզի ամենուր նույնը լինեն։"},
+  {ic:"🎞️", t:"Կադրեր", d:"Ռասկադրովկա՝ ինչ պլաններից է բաղկացած յուրաքանչյուր տեսարան։",
+   long:"Տեսարանը բաժանում ենք պլանների՝ ընդհանուր, միջին, խոշոր։ Յուրաքանչյուրի համար գրում ենք՝ որտեղ է կանգնած հերոսը, ինչ է անում և քանի վայրկյան։ Ստուգում ենք մոնտաժի կանոնները, որպեսզի հետո ամեն ինչ կպչի։"},
+  {ic:"🎧", t:"Ձայներ", d:"Հերոսների խոսքը ձայնագրում ենք պրևիզից առաջ։",
+   long:"Յուրաքանչյուր հերոսի համար ընտրում եք ձայնը լսելով, և այն միշտ նույնն է։ Երկխոսությունը ձայնագրում ենք նախքան պրևիզը. հետո տեսարանի ժամանակը կառուցվում է հենց այս ձայնագրություններից, և շուրթերը համընկնում են խոսքին։ Ավելի քիչ սխալ՝ ավելի քիչ թանկ գեներացիա։"},
+  {ic:"🧊", t:"Պրևիզ", d:"Սևագիր 3D-տեսանյութ՝ շարժում և տեսախցիկ՝ առանց գեղեցկության։",
+   long:"Պարզ ֆիգուրները շարժվում են տեսարանում պատրաստի ձայնի ներքո՝ այնպես, ինչպես կշարժվեն հերոսները։ Այսպես ռիթմն ու տեսախցիկը երևում են մինչև թանկ գեներացիաները։ Եթե ինչ-որ բան այն չէ, այստեղ ուղղում ենք անվճար։"},
+  {ic:"🎬", t:"Անիմացիա", d:"Իրական տեսանյութեր՝ նմուշներից, լոկացիաներից և պրևիզից։",
+   long:"Հավաքում ենք հենակետային կադրը (հերոսը լոկացիայում) և գործարկում վիդեո-գեներատորը։ Յուրաքանչյուր գեներացիա վճարովի է, ուստի գործարկելուց առաջ ես միշտ ցույց եմ տալիս գինը և սպասում Ձեր «այո»-ին։"},
+  {ic:"✂️", t:"Մոնտաժ", d:"Միացնում ենք պլանները, ձայները, աղմուկներն ու երաժշտությունը։",
+   long:"Պլանները դասավորում ենք հերթականությամբ, ավելացնում ձայնն ու երաժշտությունը, ստուգում ռիթմը։ Արդյունքում՝ պատրաստի հոլովակ սոցցանցերի կամ ցուցադրության համար։"}
+];
+
+const chat = document.getElementById('chat');
+const inp = document.getElementById('inp');
+const sendBtn = document.getElementById('send');
+let state = {}; let curStage = -1; let runId = 0;
+
+function renderStages(){
+  document.getElementById('stages').innerHTML = STAGES.map((s,i)=>
+    `<div class="pill ${i<curStage?'done':i===curStage?'now':''}" onclick="openStage(${i})"><span class="n">${i<curStage?'✓':i+1}</span>${s.t}</div>`).join('');
+  const now = document.querySelector('.pill.now'); if(now) now.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+}
+function setStage(i){curStage=i;renderStages();}
+function openStage(i){
+  const s=STAGES[i]; const rec = (typeof stageRecord==='function' && live.on) ? stageRecord(i) : '';
+  const about=`<p><b>${s.d}</b></p><p>${s.long}</p>`;
+  document.getElementById('sheetBody').innerHTML=`<h3><span class="hic">${s.ic}</span> ${i+1}. ${s.t}</h3>`+
+    (rec ? rec+`<details class="about"><summary>Ինչ է այս քայլը</summary>${about}</details>` : (live.on && i<curStage ? '<p class="cap">Այս քայլի գրառումը դեռ չկա։</p>' : '')+about);
+  document.getElementById('sheetBg').style.display='block';
+  requestAnimationFrame(()=>document.getElementById('sheet').classList.add('open'));
+}
+function closeSheet(){document.getElementById('sheet').classList.remove('open');setTimeout(()=>document.getElementById('sheetBg').style.display='none',250);}
+
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+function scroll(){chat.scrollTo({top:chat.scrollHeight,behavior:'smooth'});}
+function esc(t){return t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function guard(id){ if(id!==runId) throw 'stop'; }
+
+async function say(html, id){
+  guard(id);
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML=`<div class="ava">${AVA}</div><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>`;
+  chat.appendChild(row); scroll();
+  await sleep(Math.min(1400, 450 + html.replace(/<[^>]+>/g,'').length*9)); guard(id);
+  row.querySelector('.bubble').innerHTML=html; scroll();
+  if(voiceOn) await speak(html, id); else await sleep(250);
+}
+async function card(html, id){
+  guard(id);
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card">${html}</div>`;
+  chat.appendChild(row);
+  row.querySelectorAll('img,video').forEach(m=>m.addEventListener('load',scroll));
+  scroll(); await sleep(500);
+}
+function me(text, extra){
+  const row=document.createElement('div'); row.className='row me';
+  row.innerHTML=`<div class="bubble">${esc(text)}${extra||''}</div>`; chat.appendChild(row); scroll();
+}
+/* ---------- Ответы, «Իմ տարբերակը» и откат назад ---------- */
+const BACK = {back:true};
+let hist = [];          // пройденные узлы для отката
+let nodeAsked = false;  // задал ли текущий узел вопрос
+const BACK_RE = /(^|\s)(մտափոխվ\S*|վերադառնանք|վերադառնալ|վերադարձիր|назад|nazad|передумал\S*|peredumal\S*|back)(\s|$)/i;
+function isBackText(t){ t=String(t).trim().toLowerCase(); return t.split(/\s+/).length<=5 && (BACK_RE.test(t) || /^հետ([\s,.!]|$)/.test(t)); }
+function sys(text){
+  const d=document.createElement('div'); d.className='sys'; d.textContent=text; chat.appendChild(d); scroll();
+}
+function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տարբերակը…', back=true}={}){
+  guard(id); nodeAsked=true;
+  return new Promise((res,rej)=>{
+    const box=document.createElement('div'); box.className='choices';
+    let finished=false;
+    const cleanup=()=>{ ownHandler=null; box.remove(); inp.value=''; inp.disabled=true; sendBtn.disabled=true;
+      inp.placeholder='Ընտրեք պատասխանը ↑'; inp.onkeydown=null; sendBtn.onclick=null; };
+    const goBack=(label)=>{ if(finished) return; finished=true; cleanup(); me(label||'↩ Հետ'); rej(BACK); };
+    const finish=(label,value,extra,isOwn)=>{ if(finished) return;
+      if(isOwn && !extra && isBackText(label) && hist.length){ goBack(label); return; }
+      finished=true; cleanup(); me(label, extra); res({value, own:isOwn, label}); };
+    options.forEach(o=>{
+      const o2 = typeof o==='string'?{label:o}:o;
+      const b=document.createElement('button'); b.className='chip'+(o2.primary?' primary':'');
+      b.innerHTML=o2.label+(o2.small?`<small>${o2.small}</small>`:'');
+      b.onclick=()=>finish(o2.label, o2.value ?? o2.label, null, false);
+      box.appendChild(b);
+    });
+    if(own||free){
+      if(options.length){
+        const b=document.createElement('button'); b.className='chip own';
+        b.innerHTML='✍️ Իմ տարբերակը<small>գրեք, թելադրեք կամ կցեք 📎</small>';
+        b.onclick=()=>{ inp.focus(); if(voiceOn||SR) startListen(); };
+        box.appendChild(b);
+      }
+      inp.disabled=false; inp.placeholder=placeholder; inp.focus({preventScroll:true});
+      const go=()=>{const v=inp.value.trim(); if(v) finish(v, v, null, true);};
+      sendBtn.disabled=false; sendBtn.onclick=go; inp.onkeydown=e=>{if(e.key==='Enter')go();};
+      ownHandler=(label,extra)=>finish(label,label,extra,true);
+    }
+    if(back && hist.length){
+      const b=document.createElement('button'); b.className='chip back';
+      b.innerHTML='↩ Հետ<small>փոխել նախորդ պատասխանը</small>';
+      b.onclick=()=>goBack();
+      box.appendChild(b);
+    }
+    if(box.children.length) chat.appendChild(box);
+    scroll(); autoListen();
+  });
+}
+/* вопрос с вариантами: всегда есть «Իմ տարբերակը», если вариантов больше одного */
+async function ask(options, id, own){
+  const r = await prompt(id, {options, own: own===false?false:(own||options.length>=2)});
+  return r.value;
+}
+async function askR(options, id){ return prompt(id, {options, own:true}); }
+/* свободный ответ (текст, голос или 📎), с подсказками */
+async function askText(placeholder, id, quick){
+  const r = await prompt(id, {options: quick||[], free:true, placeholder});
+  return r.value;
+}
+
+
+/* ---------- Голос ---------- */
+let voiceOn=false, ruVoice=null, listening=false;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn=document.getElementById('mic'), heard=document.getElementById('heard');
+let rec=null;
+function pickVoice(){
+  const vs=speechSynthesis.getVoices().filter(v=>/^hy/i.test(v.lang));
+  ruVoice = vs.find(v=>/google|premium|enhanced|natural/i.test(v.name)) || vs[0] || null;
+}
+if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged=pickVoice; }
+function plain(html){
+  return html.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️✦→]/gu,' ')
+    .replace(/\(Նախատիպում[^)]*\)/g,'').replace(/\s+/g,' ').trim();
+}
+function speak(html, id){
+  return new Promise(res=>{
+    if(!('speechSynthesis' in window) || !ruVoice) return res();
+    const u=new SpeechSynthesisUtterance(plain(html)); u.lang='hy-AM'; if(ruVoice) u.voice=ruVoice; u.rate=1.05;
+    let done=false; const fin=()=>{ if(!done){done=true; res();} };
+    u.onend=fin; u.onerror=fin;
+    setTimeout(fin, 1500 + plain(html).length*110);   // страховка
+    speechSynthesis.speak(u);
+  }).then(()=>guard(id));
+}
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  const b=document.getElementById('vbtn'); b.classList.toggle('on',voiceOn); b.innerHTML=voiceOn?'🔊<span class="vt"> Ձայն</span>':'🔇<span class="vt"> Ձայն</span>';
+  if(voiceOn){ speechSynthesis.cancel(); pickVoice(); speak('Ձայնը միացված է։ Ես կխոսեմ բարձրաձայն'+(SR?', իսկ Դուք կարող եք պատասխանել ձայնով։':'։'), runId).catch(()=>{});
+    if(!ruVoice){ heard.textContent='Այս բրաուզերում հայերեն ձայն չկա, ուստի ես կգրեմ, իսկ Դուք կարող եք պատասխանել ձայնով։'; setTimeout(()=>{heard.textContent='';},6000); } autoListen(); }
+  else { speechSynthesis.cancel(); stopListen(); }
+}
+if(SR){
+  micBtn.hidden=false;
+  rec=new SR(); rec.lang='hy-AM'; rec.interimResults=true; rec.continuous=false;
+  rec.onresult=e=>{
+    const r=e.results[e.results.length-1]; const txt=r[0].transcript;
+    heard.textContent='🎤 '+txt;
+    if(r.isFinal){ heard.textContent=''; handleSpeech(txt); }
+  };
+  rec.onend=()=>{listening=false; micBtn.classList.remove('rec');};
+  rec.onerror=e=>{listening=false; micBtn.classList.remove('rec'); const M={'not-allowed':'Միկրոֆոնը արգելված է։ Բացեք կայքը https հասցեով Chrome-ում և թույլատրեք միկրոֆոնը։',
+    'service-not-allowed':'Այս բրաուզերը չի աջակցում ձայնի ճանաչմանը։ Բացեք Google Chrome-ում։',
+    'network':'Ձայնի ճանաչման ծառայությունը հասանելի չէ։ Ստուգեք ինտերնետը կամ բացեք Chrome-ում։',
+    'language-not-supported':'Հայերենի ճանաչումը այս բրաուզերում չկա։ Բացեք Google Chrome-ում։',
+    'audio-capture':'Միկրոֆոն չի գտնվել։'}; if(M[e.error]){ heard.textContent=M[e.error]; voiceOn&&toggleVoice(); } };
+}
+/* Запись голоса → сервер (Whisper, сам определяет язык). Работает в любом браузере, если есть сервер. */
+const CAN_REC = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+const useRec = ()=> CAN_REC && !!liveServer();
+if(CAN_REC) micBtn.hidden=false;
+let mrec=null, mstream=null, vadTimer=null, actx=null;
+async function recStart(){
+  let micId=''; try{ micId=localStorage.getItem('viz_mic')||''; }catch(e){}
+  try{ try{ mstream = await navigator.mediaDevices.getUserMedia({audio: micId? {deviceId:{exact:micId}} : true}); }
+       catch(e1){ if(!micId) throw e1; mstream = await navigator.mediaDevices.getUserMedia({audio:true}); } }
+  catch(e){ heard.textContent = e && e.name==='NotAllowedError' ? 'Միկրոֆոնը արգելված է։ Սեղմեք 🔒 հասցեի տողում և թույլատրեք միկրոֆոնը։' : 'Միկրոֆոն չի գտնվել։'; voiceOn&&toggleVoice(); return; }
+  let maxLvl=0; const micLabel=(mstream.getAudioTracks()[0]||{}).label||'Միկրոֆոն';
+  const chunks=[]; mrec=new MediaRecorder(mstream);
+  mrec.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  let spoke=false, manual=false; recManual=()=>{ manual=true; };
+  mrec.onstop=()=>{ clearInterval(vadTimer); mstream.getTracks().forEach(t=>t.stop()); try{actx&&actx.close();}catch(e){}
+    listening=false; micBtn.classList.remove('rec');
+    if(!spoke && !manual && maxLvl<0.003){ recSend(null, maxLvl, micLabel); return; }
+    if(!spoke && !manual){ heard.textContent='Չլսեցի 🤔 Խոսեք ավելի բարձր կամ սեղմեք 🎤, խոսեք և նորից սեղմեք 🎤։'; setTimeout(()=>{heard.textContent='';},6000); return; }
+    recSend(new Blob(chunks,{type:mrec.mimeType||'audio/webm'}), maxLvl, micLabel); };
+  mrec.start(250); listening=true; micBtn.classList.add('rec');
+  // тишина: порог подстраивается под микрофон; стоп через 1.8 с после конца речи, максимум 60 с
+  actx=new (window.AudioContext||window.webkitAudioContext)(); try{ await actx.resume(); }catch(e){}
+  const an=actx.createAnalyser(); an.fftSize=1024;
+  actx.createMediaStreamSource(mstream).connect(an); const buf=new Float32Array(an.fftSize);
+  const t0=Date.now(); let last=Date.now(), noise=null, peak=0;
+  vadTimer=setInterval(()=>{ an.getFloatTimeDomainData(buf); let r=0; for(const v of buf) r+=v*v; r=Math.sqrt(r/buf.length);
+    const now=Date.now();
+    if(now-t0<400){ noise = noise===null ? r : Math.min(noise, r); }
+    const thr=Math.max(0.004, (noise||0)*2.2);
+    if(r>thr && now-t0>=400){ spoke=true; last=now; }
+    peak=Math.max(r,peak*0.85); maxLvl=Math.max(maxLvl,r);
+    const bars=Math.min(8,Math.round(peak/thr*2));
+    heard.innerHTML=`<span class="lvl"><i style="width:${Math.round(bars/8*100)}%"></i></span> Խոսեք… / Говорите… (🎤՝ ավարտել)<br><small>🎤 ${esc(micLabel)}</small>`;
+    if((spoke && now-last>1200) || (!spoke && now-t0>12000) || now-t0>60000) recStop(); },100);
+}
+let recManual=()=>{};
+function recStop(){ if(mrec && mrec.state==='recording') mrec.stop(); }
+async function toWav16k(blob){
+  const ab=await blob.arrayBuffer(); const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const audio=await ctx.decodeAudioData(ab); ctx.close();
+  const off=new OfflineAudioContext(1, Math.ceil(audio.duration*16000), 16000);
+  const src=off.createBufferSource(); src.buffer=audio; src.connect(off.destination); src.start();
+  let pcm=(await off.startRendering()).getChannelData(0);
+  { const W=320; let a=0, b=pcm.length; const loud=i=>{ let m=0; for(let k=i;k<Math.min(i+W,pcm.length);k++) m=Math.max(m,Math.abs(pcm[k])); return m>0.015; };
+    while(a<pcm.length && !loud(a)) a+=W; while(b>a && !loud(Math.max(0,b-W))) b-=W;
+    a=Math.max(0,a-4800); b=Math.min(pcm.length,b+4800); if(b-a>8000) pcm=pcm.subarray(a,b); }
+  const dv=new DataView(new ArrayBuffer(44+pcm.length*2));
+  const w=(o,str)=>{ for(let i=0;i<str.length;i++) dv.setUint8(o+i,str.charCodeAt(i)); };
+  w(0,'RIFF'); dv.setUint32(4,36+pcm.length*2,true); w(8,'WAVE'); w(12,'fmt '); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,16000,true); dv.setUint32(28,32000,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true); w(36,'data'); dv.setUint32(40,pcm.length*2,true);
+  for(let i=0;i<pcm.length;i++){ const v=Math.max(-1,Math.min(1,pcm[i])); dv.setInt16(44+i*2, v<0?v*0x8000:v*0x7fff, true); }
+  const bytes=new Uint8Array(dv.buffer); let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(bin);
+}
+async function recSend(blob, maxLvl, micLabel){
+  if(maxLvl!==undefined && maxLvl<0.003){ heard.innerHTML=`🔇 Միկրոֆոնից ձայն չի գալիս · С микрофона нет звука:<br><b>${esc(micLabel||'')}</b><br>Ընտրեք այլ միկրոֆոն ⚙-ում · Выберите другой микрофон в ⚙`; setTimeout(()=>{heard.textContent='';},12000); return; }
+  heard.textContent='⏳ Լսում եմ…'; const T0=performance.now();
+  try{
+    const audio=await toWav16k(blob); const T1=performance.now();
+    const r=await fetch(liveServer().replace(/\/$/,'')+'/transcribe',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({audio})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||d.error) throw new Error(d.error||r.status);
+    const T2=performance.now(); const tinfo=` · ⏱ ${((T2-T0)/1000).toFixed(1)} վ (ճանաչում ${((d.ms||0)/1000).toFixed(1)}, ցանց ${((T2-T1-(d.ms||0))/1000).toFixed(1)}, պատրաստում ${((T1-T0)/1000).toFixed(1)})`;
+    const txt=(d.text||'').trim();
+    if(!txt){ heard.textContent='Չլսեցի 🤔 Ձայնը կար, բայց խոսքը չճանաչվեց։ Ասեք նորից, ավելի մոտ միկրոֆոնին։'; setTimeout(()=>{heard.textContent='';},3000); return; }
+    if(!inp.disabled){ inp.value=(inp.value.trim()? inp.value.trim()+' ' : '')+txt; inp.focus(); try{ inp.setSelectionRange(inp.value.length,inp.value.length); }catch(e){}
+      heard.textContent='✏️ Ստուգեք տեքստը և սեղմեք ➤ կամ Enter'+tinfo; setTimeout(()=>{ if(/^✏️/.test(heard.textContent)) heard.textContent=''; },6000); return; }
+    heard.textContent=''; handleSpeech(txt);
+  }catch(e){ heard.textContent='Ձայնը չճանաչվեց ('+(e.message||e)+')։ Կարող եք գրել։'; setTimeout(()=>{heard.textContent='';},6000); }
+}
+micBtn.onclick=()=>{ if(useRec()) return listening? (recManual(), recStop()) : startListen(); if(rec) return listening? stopListen() : startListen();
+  heard.textContent='Ձայնային մուտքը աշխատում է կենդանի ռեժիմում։'; setTimeout(()=>{heard.textContent='';},4000); };
+function startListen(){
+  if(listening) return;
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+  if(useRec()) return recStart();
+  if(!rec) return;
+  try{ rec.start(); listening=true; micBtn.classList.add('rec'); }catch(e){}
+}
+function stopListen(){ if(useRec()) return recStop(); if(rec&&listening){ try{rec.stop();}catch(e){} } }
+function autoListen(){ if(voiceOn&&(SR||useRec())) setTimeout(()=>{ if(document.querySelector('.choices')||!inp.disabled) startListen(); },300); }
+const stem=w=>w.slice(0,Math.min(4,w.length));
+const words=s=>s.toLowerCase().replace(/և/g,'եվ').replace(/[^a-z\u0561-\u0587\u0531-\u0556а-я0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>=2);
+const NUM={'տասնհինգ':'15','երեսուն':'30','վաթսուն':'60','րոպե':'60','հինգ':'5','տասը':'10','տաս':'10','տասն':'10'};
+const ALIAS=[[/ինստ\S*|տիկ ?տոկ\S*|ռիլս\S*/g,'instagram tiktok'],[/յութ\S*|յուտ\S*/g,'youtube'],[/ուղղահայաց\S*/g,'ուղղահայաց 9 16'],[/հորիզոնական\S*/g,'հորիզոնական 16 9'],[/կայք\S*/g,'կայք'],[/շորթ\S*|շորտ\S*|կրեատիվ\S*/g,'կրեատիվ հոլովակ շորթ']];
+const YES=['այո','հա','լավ','սկսենք','սկսիր','առաջ','ընդունել','ընդունում','ճիշտ','հասկանալի','գործարկիր','շարունակենք','ok','օքեյ','դուր'];
+function handleSpeech(txt){
+  if(isBackText(txt)){ const bb=document.querySelector('.choices .chip.back'); if(bb){ bb.click(); return; } }
+  const chips=[...document.querySelectorAll('.choices .chip:not(.own):not(.back)')];
+  let tl=txt.toLowerCase();
+  for(const [re,to] of ALIAS) tl=tl.replace(re,to);
+  const tw=words(tl);
+  if(chips.length){
+    let best=null, bestScore=0;
+    const tnum=tw.map(w=>NUM[w]||w).filter(w=>/^\d+$/.test(w));
+    const freeText=!inp.disabled;
+    chips.forEach(c=>{
+      const lw=words(c.textContent); let s=0;
+      const lnum=lw.filter(w=>/^\d+$/.test(w));
+      if(lnum.length && tnum.length && !lnum.some(n=>tnum.includes(n))) return;
+      if(lnum.length && tnum.length) s+=2;
+      lw.forEach(l=>{ if(tw.some(w=>w.length>=3&&l.length>=3?stem(w)===stem(l):w===l)) s++; });
+      if(freeText && tw.length>lw.length+1) s=0;   // длинная фраза — это свой ответ, а не кнопка
+      if(s/lw.length>bestScore){bestScore=s/lw.length;best=c;}
+    });
+    if(!best && tw.some(w=>YES.includes(w))) best=chips.find(c=>c.classList.contains('primary'))||chips.find(c=>/^\S*\s*այո/i.test(c.textContent));
+    if(!best && (tw.includes('ոչ')||tw.includes('չէ'))) best=chips.find(c=>/ոչ/i.test(c.textContent));
+    if(best){ best.click(); return; }
+  }
+  if(!inp.disabled){ inp.value=txt.charAt(0).toUpperCase()+txt.slice(1); sendBtn.click(); return; }
+  heard.textContent='Չլսեցի։ Ասեք նորից կամ սեղմեք կոճակը։';
+  setTimeout(()=>{heard.textContent='';},3000); autoListen();
+}
+
+/* ---------- Ռեֆերենսներ (📎) ---------- */
+let ownHandler=null;
+const fileInp=document.getElementById('file');
+document.getElementById('clip').onclick=()=>fileInp.click();
+function attachFiles(files){
+  if(!files.length) return;
+  state.refs=(state.refs||[]).concat(files.map(f=>f.name));
+  const extra='<div class="media">'+files.map(f=>{const u=URL.createObjectURL(f);
+    return f.type.startsWith('video')?`<video src="${u}" muted playsinline controls></video>`:`<img src="${u}" alt="">`;}).join('')+'</div>';
+  if(typeof live!=='undefined' && live.on) pendingFiles=files;
+  const label='📎 Ռեֆերենս'+(files.length>1?` (${files.length})`:'');
+  if(ownHandler){ ownHandler(label, extra); }
+  else { me(label, extra); say('Ստացա ռեֆերենսը 👍 Կհաշվի առնեմ այն հաջորդ քայլերում։', runId).catch(()=>{}); }
+}
+fileInp.onchange=()=>{ const files=[...fileInp.files]; fileInp.value=''; attachFiles(files); };
+
+/* ---------- Примеры (нейтральные иллюстрации, только как пример) ---------- */
+const EX = {
+ chars: `<svg viewBox="0 0 400 260" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="260" fill="#8a8a8a"/><rect x="200" width="2" height="260" fill="#fff" opacity=".6"/>
+  <g fill="#5d5d5d"><circle cx="100" cy="105" r="46"/><path d="M30 260 C30 180 170 180 170 260Z"/></g>
+  <g fill="#5d5d5d"><circle cx="300" cy="48" r="20"/><rect x="278" y="72" width="44" height="88" rx="14"/><rect x="282" y="156" width="16" height="84" rx="7"/><rect x="302" y="156" width="16" height="84" rx="7"/><rect x="262" y="76" width="12" height="74" rx="6"/><rect x="326" y="76" width="12" height="74" rx="6"/></g>
+  <text x="100" y="250" font-size="13" fill="#fff" text-anchor="middle" font-family="sans-serif">դեմք</text><text x="300" y="255" font-size="13" fill="#fff" text-anchor="middle" font-family="sans-serif">ամբողջ հասակով</text></svg>`,
+ loc: `<svg viewBox="0 0 400 240" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="240" fill="#f3e9dc"/><rect y="170" width="400" height="70" fill="#c9a37c"/>
+  <rect x="40" y="40" width="110" height="90" fill="#bfe0f0" stroke="#8a6a4a" stroke-width="6"/><line x1="95" y1="40" x2="95" y2="130" stroke="#8a6a4a" stroke-width="4"/>
+  <rect x="210" y="120" width="140" height="56" rx="10" fill="#d96f4f"/><rect x="200" y="104" width="160" height="26" rx="12" fill="#e98a6a"/>
+  <rect x="150" y="150" width="50" height="30" fill="#7a5a3a"/><circle cx="290" cy="40" r="14" fill="#ffd166"/><line x1="290" y1="0" x2="290" y2="26" stroke="#555" stroke-width="2"/>
+  <rect x="300" y="60" width="40" height="30" fill="#fff" stroke="#8a6a4a" stroke-width="3"/></svg>`,
+ previz: `<svg viewBox="0 0 400 220" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="220" fill="#d9d9d9"/><rect y="150" width="400" height="70" fill="#bdbdbd"/>
+  <g fill="#3b6fd6"><circle cx="130" cy="70" r="16"/><rect x="112" y="88" width="36" height="66" rx="8"/></g>
+  <g fill="#3b6fd6" opacity=".55"><circle cx="250" cy="76" r="14"/><rect x="235" y="92" width="30" height="58" rx="7"/></g>
+  <rect x="300" y="170" width="44" height="28" rx="5" fill="#333"/><circle cx="296" cy="184" r="9" fill="#555"/>
+  <path d="M290 184 C230 200 180 196 150 170" stroke="#e2684a" stroke-width="3" fill="none" stroke-dasharray="6 6"/></svg>`,
+ anim: `<svg viewBox="0 0 400 225" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="225" fill="#222"/><circle cx="200" cy="112" r="34" fill="#fff" opacity=".9"/><path d="M190 94 L218 112 L190 130Z" fill="#222"/></svg>`,
+};
+function exampleCard(svg, cap){
+  return `<div class="exwrap">${svg}</div><div class="body"><span class="tag ex">Օրինակ</span><div class="cap">${cap}</div></div>`;
+}
+function resultCard(title, rows, note){
+  return `<div class="body"><span class="tag">${title}</span>
+    <div class="ph">${AVA}<div>Այստեղ կհայտնվի արդյունքը</div></div>
+    <div class="kv">${rows.map(([k,v])=>`<div>${k}</div><div>${esc(String(v))}</div>`).join('')}</div>
+    <div class="cap">${note||'Նախատիպում՝ տեղապահ։ Աշխատող տարբերակում Վիզուալիզատորը այստեղ ցույց կտա իրական արդյունքը։'}</div></div>`;
+}
+
+/* ---------- Графика из частиц ---------- */
+function rng(seed){ let s=seed>>>0||1; return ()=>{ s^=s<<13; s>>>=0; s^=s>>17; s^=s<<5; s>>>=0; return s/4294967296; }; }
+const PAL=[[94,242,255],[124,140,255],[176,107,255],[255,95,168]];
+function palAt(t){ t=Math.max(0,Math.min(.999,t))*(PAL.length-1); const i=Math.floor(t), f=t-i, a=PAL[i], b=PAL[i+1];
+  return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')})`; }
+function sampleShape(prims, density, R){
+  const pts=[];
+  const seg=(x1,y1,x2,y2)=>{ const L=Math.hypot(x2-x1,y2-y1), n=Math.max(2,Math.round(L*density));
+    for(let i=0;i<n;i++){ const t=R(); pts.push([x1+(x2-x1)*t+(R()-.5)*1.6, y1+(y2-y1)*t+(R()-.5)*1.6]); } };
+  for(const p of prims){
+    if(p[0]==='l') seg(p[1],p[2],p[3],p[4]);
+    else if(p[0]==='p'){ const a=p[1]; for(let i=0;i+3<a.length;i+=2) seg(a[i],a[i+1],a[i+2],a[i+3]); if(p[2]) seg(a[a.length-2],a[a.length-1],a[0],a[1]); }
+    else if(p[0]==='a'||p[0]==='c'){ const [,cx,cy,r]=p, a0=p[0]==='c'?0:p[4], a1=p[0]==='c'?Math.PI*2:p[5];
+      const n=Math.max(4,Math.round(Math.abs(a1-a0)*r*density));
+      for(let i=0;i<n;i++){ const a=a0+(a1-a0)*R(), rr=r+(R()-.5)*1.8; pts.push([cx+Math.cos(a)*rr, cy+Math.sin(a)*rr]); } }
+    else if(p[0]==='f'){ const [,cx,cy,r]=p, n=Math.round(r*r*density*.35);
+      for(let i=0;i<n;i++){ const a=R()*Math.PI*2, rr=r*Math.sqrt(R()); pts.push([cx+Math.cos(a)*rr, cy+Math.sin(a)*rr]); } }
+    else if(p[0]==='r'){ const [,x,y,w,h]=p; seg(x,y,x+w,y); seg(x+w,y,x+w,y+h); seg(x+w,y+h,x,y+h); seg(x,y+h,x,y); }
+  }
+  return pts;
+}
+let pid=0;
+function particleSVG(prims, {w=100,h=100,density=.55,seed=7,dust=40,links=true,bg=true,size=1}={}){
+  const R=rng(seed), id='pg'+(++pid);
+  const pts=sampleShape(prims,density,R);
+  for(let i=0;i<dust;i++) pts.push([R()*w,R()*h,1]);
+  let lines='';
+  if(links){ for(let i=0;i<pts.length;i+=3){ const a=pts[i]; if(a[2]) continue;
+      for(let j=i+1;j<Math.min(pts.length,i+40);j+=5){ const b=pts[j]; if(b[2]) continue; const d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+        if(d<w*.06 && d>w*.015) lines+=`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${palAt(a[0]/w)}" stroke-opacity=".22" stroke-width="${(.25*size).toFixed(2)}"/>`; } } }
+  const dots=pts.map(([x,y,d])=>{ const r=(d? .25+R()*.5 : .45+R()*1.05)*size*(w/100);
+    const tw=R()<.18?` class="tw" style="animation-delay:-${(R()*3).toFixed(2)}s"`:'';
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${palAt((x/w)*.7+(y/h)*.3)}" opacity="${(d? .15+R()*.3 : .55+R()*.45).toFixed(2)}"${tw}/>`; }).join('');
+  return `<svg class="pt" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><defs>
+    <radialGradient id="${id}b" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1b1745"/><stop offset="1" stop-color="#07061a"/></radialGradient>
+    <filter id="${id}g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${(w/100*1.1).toFixed(2)}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    ${bg?`<rect width="${w}" height="${h}" fill="url(#${id}b)"/>`:''}<g>${lines}</g><g filter="url(#${id}g)">${dots}</g></svg>`;
+}
+const ICONS = {
+  script:[['r',26,18,48,64],['l',34,34,66,34],['l',34,46,66,46],['l',34,58,56,58],['l',60,18,74,32]],
+  chars:[['c',50,36,15],['a',50,92,30,Math.PI,Math.PI*2]],
+  loc:[['p',[12,74,34,44,48,60,64,34,88,74]],['l',8,76,92,76],['c',70,24,7]],
+  shots:[['p',[14,34,14,22,28,22]],['p',[72,22,86,22,86,34]],['p',[86,66,86,78,72,78]],['p',[28,78,14,78,14,66]],['r',36,38,28,24]],
+  previz:[['p',[30,38,50,28,70,38,50,48],true],['l',30,38,30,64],['l',70,38,70,64],['l',50,48,50,74],['p',[30,64,50,74,70,64]]],
+  anim:[['c',50,50,32],['p',[42,34,66,50,42,66],true]],
+  sound:[['l',18,44,18,56],['l',28,34,28,66],['l',38,24,38,76],['l',48,38,48,62],['l',58,28,58,72],['l',68,40,68,60],['l',78,46,78,54]],
+  edit:[['l',12,34,40,34],['l',46,34,88,34],['l',12,50,30,50],['l',36,50,70,50],['l',76,50,88,50],['l',12,66,56,66],['l',62,66,88,66],['l',52,22,52,78]],
+  orb:[['c',50,50,30],['c',50,50,18],['f',50,50,8]],
+};
+const ICON_ORDER=['script','chars','loc','shots','sound','previz','anim','edit'];
+const icon=(k,seed)=>particleSVG(ICONS[k],{density:.9,dust:14,seed:seed||3,links:true});
+STAGES.forEach((s,i)=>{ s.ic = icon(ICON_ORDER[i], i+11); });
+const EXP = (prims,seed)=>particleSVG(prims,{w:400,h:250,density:.6,dust:160,seed,size:.5});
+const wave=(y,amp,ph)=>{ const a=[]; for(let x=20;x<=380;x+=12) a.push(x, y+Math.sin(x/38+ph)*amp); return ['p',a]; };
+const EXN = {
+  chars: EXP([['c',100,92,40],['a',100,250,78,Math.PI,Math.PI*2],['l',200,20,200,230],
+    ['c',300,46,17],['p',[282,70,318,70,322,150,278,150],true],['l',288,152,284,232],['l',312,152,316,232],['l',282,74,266,140],['l',318,74,334,140]],5),
+  loc: EXP([['l',0,182,400,182],['r',40,40,110,92],['l',95,40,95,132],['l',40,86,150,86],
+    ['p',[205,178,205,128,355,128,355,178]],['p',[198,132,198,110,362,110,362,132]],['l',290,0,290,26],['c',290,38,12],['r',300,58,42,32]],9),
+  previz: EXP([['l',0,170,400,170],['l',60,250,170,170],['l',200,250,200,170],['l',340,250,230,170],
+    ['c',130,64,15],['r',114,82,32,70],['c',250,72,13],['r',236,88,28,62],['r',300,180,46,30],['c',294,195,9],
+    ['a',220,196,80,Math.PI*.05,Math.PI*.95]],13),
+  anim: EXP([['c',200,112,46],['p',[186,88,226,112,186,136],true],wave(200,10,0),wave(214,7,2),wave(40,6,1)],17),
+};
+
+Object.assign(EX,EXN);
+const AVA=particleSVG(ICONS.orb,{density:1.3,dust:4,seed:21,links:false});
+/* ---------- Կենդանի ռեժիմ: живой мозг (модель через API) ---------- */
+/* Методика и ключ живут на сервере (server/worker.js). Здесь только адрес сервера. */
+const LIVE_SERVER_DEFAULT = 'https://vizualizator.amtn5555.workers.dev';
+let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], format:'', title:'' };
+/* ---------- Проекты: у каждого свой разговор, записи этапов и картинки ---------- */
+const PJ_KEY='viz_projects', CUR_KEY='viz_cur';
+function projList(){ try{ return JSON.parse(localStorage.getItem(PJ_KEY)||'[]'); }catch(e){ return []; } }
+function projSaveList(l){ try{ localStorage.setItem(PJ_KEY, JSON.stringify(l)); }catch(e){} }
+function projNew(){ const id='p'+Date.now().toString(36); const l=projList(); l.unshift({id, title:'', t:Date.now(), stage:-1}); projSaveList(l); try{ localStorage.setItem(CUR_KEY,id); }catch(e){} return id; }
+function curProj(){
+  let id=null; try{ id=localStorage.getItem(CUR_KEY); }catch(e){}
+  if(id && projList().find(p=>p.id===id)) return id;
+  id=projNew();
+  try{ const old=localStorage.getItem('viz_live_v1'); if(old){ localStorage.setItem('viz_p_'+id, old); localStorage.removeItem('viz_live_v1'); } }catch(e){}
+  return id;
+}
+function saveKey(){ return 'viz_p_'+curProj(); }
+function showTitle(){ const el=document.querySelector('header .sub'); if(el) el.textContent = live.on && live.title ? '📁 '+live.title : 'AI-վիդեոյի ուղեցույց · նախատիպ'; }
+function openProjects(){
+  const cur=curProj(); const l=projList();
+  const item=p=>`<div class="pitem ${p.id===cur?'cur':''}" onclick="switchProject('${p.id}')"><div class="pt"><b>${esc(p.title||'Անանուն նախագիծ')}</b><small>${p.stage>=0&&STAGES[p.stage]?'Քայլ '+(p.stage+1)+'․ '+STAGES[p.stage].t:'Սկիզբ'} · ${new Date(p.t).toLocaleDateString('ru')}</small></div>${p.id===cur?'<span>●</span>':''}<button class="del" title="Ջնջել" onclick="event.stopPropagation();delProject('${p.id}')">🗑</button></div>`;
+  document.getElementById('sheetBody').innerHTML=`<h3>📁 Նախագծեր · Проекты</h3><div class="plist">${l.map(item).join('')}</div><button class="pbtn" onclick="newProject()">＋ Նոր նախագիծ · Новый проект</button>`;
+  document.getElementById('sheetBg').style.display='block';
+  requestAnimationFrame(()=>document.getElementById('sheet').classList.add('open'));
+}
+function switchProject(id){ if(id===curProj()){ closeSheet(); return; } try{ localStorage.setItem(CUR_KEY,id); }catch(e){} closeSheet(); restart(); }
+function delProject(id){
+  const p=projList().find(x=>x.id===id); if(!p) return;
+  if(!confirm(`Ջնջե՞լ «${p.title||'Անանուն նախագիծ'}» նախագիծը։ Այն հնարավոր չի լինի վերականգնել։\nУдалить проект? Восстановить будет нельзя.`)) return;
+  try{ localStorage.removeItem('viz_p_'+id); }catch(e){}
+  const l=projList().filter(x=>x.id!==id); projSaveList(l);
+  if(id===curProj()){ try{ localStorage.removeItem(CUR_KEY); }catch(e){} if(l.length) localStorage.setItem(CUR_KEY,l[0].id); closeSheet(); restart(); }
+  else openProjects();
+}
+const KIND_HY={face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
+const ROLE_HY={face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
+const KIND_FMT={face:'3:4',look:'2:3',sheet:'16:9',prop:'1:1'};
+function stageRecord(i){
+  let h='';
+  if(i===0 && (live.title||live.format)) h+=`<div class="rec"><b>📁 Նախագիծ</b>${live.title?esc(live.title):''}${live.format?' · ձևաչափ '+esc(live.format):''}</div>`;
+  const n=live.notes&&live.notes[i+1];
+  if(n&&n.text) h+=`<div class="rec"><b>✅ ${esc(n.title||'Հաստատված է')}</b><div>${md(n.text)}</div></div>`;
+  if(i===0 && live.lastStory) h+=`<div class="rec"><b>📖 Պատմություն · ${live.turns.some(t=>t&&t.story_status==='approved')?'հաստատված ✅':'սևագիր'}</b><div class="story">${md(live.lastStory)}</div></div>`;
+  const kinds = i===1?['face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
+  const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
+  if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
+  return h;
+}
+let pendingFiles = null;
+function liveServer(){ let v=null; try{ v=localStorage.getItem('viz_server'); }catch(e){} if(v==='off') return ''; return v||LIVE_SERVER_DEFAULT; }
+function liveCode(){ try{ return localStorage.getItem('viz_code')||''; }catch(e){ return ''; } }
+function md(t){ return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
+async function liveInit(){ live.on=!!liveServer(); updateModeBadge(); if(live.on) fetchBalance(); return live.on; }
+function typingRow(){
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML=`<div class="ava">${AVA}</div><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>`;
+  chat.appendChild(row); scroll(); return row;
+}
+async function liveCall(){
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind+':'+a.subject), format: live.format||''}) });
+  const d = await r.json().catch(()=>({}));
+  if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
+  if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
+  return { content: d.content, parsed: d.parsed };
+}
+async function fileBlocks(files){
+  const blocks=[];
+  for(const f of files){
+    if(f.type.startsWith('image/') && /jpeg|png|gif|webp/.test(f.type)){
+      const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+      blocks.push({type:'image', source:{type:'base64', media_type:f.type, data:b64}});
+    } else blocks.push({type:'text', text:`(Օգտատերը կցեց ֆայլ՝ ${f.name}, ${f.type||'անհայտ տեսակ'})`});
+  }
+  return blocks;
+}
+async function liveRender(id, p, fresh){
+  if(p.stage>=1) setStage(Math.min(p.stage,8)-1); else setStage(-1);
+  if(fresh){
+    if(p.notes && p.notes.stage>=1 && p.notes.stage<=8 && p.notes.text && p.notes.text.trim()) live.notes[p.notes.stage]={title:p.notes.title||'', text:p.notes.text};
+    if(p.project_title && p.project_title.trim()) live.title=p.project_title.trim().slice(0,60);
+    if(p.project_format) live.format=p.project_format;
+    showTitle();
+  }
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML=`<div class="ava">${AVA}</div><div class="bubble">${md(p.message)}</div>`;
+  chat.appendChild(row); scroll();
+  if(fresh && p.story_text && p.story_text.trim() && p.story_text!==live.lastStory){
+    live.storyV++; live.lastStory=p.story_text;
+    const st={none:'պատմությունը դեռ չկա',concept:'գաղափար',draft:'սևագիր',approved:'հաստատված ✅'}[p.story_status]||'';
+    await card(`<div class="body"><span class="tag">Պատմություն · տարբերակ ${live.storyV} · ${st}</span><div class="story">${md(p.story_text)}</div></div>`, id);
+  }
+  if(voiceOn) await speak(p.message, id);
+}
+/* Автосохранение разговора (живой режим): переживает обновление страницы */
+/* ключ сохранения — свой у каждого проекта: saveKey() */
+function stripImgs(msgs){
+  return msgs.map(m=> Array.isArray(m.content) && m.role==='user'
+    ? {...m, content:m.content.map(b=> b.type==='image' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր նկար՝ ռեֆերենս։)'} : b)} : m);
+}
+function chatSnapshot(){
+  const c=chat.cloneNode(true);
+  c.querySelectorAll('.choices').forEach(e=>e.remove());
+  c.querySelectorAll('.typing').forEach(e=>{ const r=e.closest('.row'); if(r) r.remove(); });
+  c.querySelectorAll('img[src^="blob:"],video[src^="blob:"]').forEach(e=>{ const sp=document.createElement('span'); sp.textContent='🖼 ռեֆերենս'; e.replaceWith(sp); });
+  return c.innerHTML;
+}
+function liveSave(){
+  const data={msgs:stripImgs(live.msgs), turns:live.turns, storyV:live.storyV, lastStory:live.lastStory, cost:live.cost||0, tok:live.tok||0, stage:curStage,
+    notes:live.notes, assets:live.assets, format:live.format, title:live.title, html:chatSnapshot(), t:Date.now()};
+  try{ localStorage.setItem(saveKey(), JSON.stringify(data)); }
+  catch(e){ try{ data.html=''; localStorage.setItem(saveKey(), JSON.stringify(data)); }catch(e2){} }
+  const l=projList(), it=l.find(x=>x.id===curProj()); if(it){ it.title=live.title||it.title; it.t=Date.now(); it.stage=curStage; projSaveList(l); }
+}
+function liveLoad(){ try{ const d=JSON.parse(localStorage.getItem(saveKey())||'null'); return d && d.turns && d.turns.length ? d : null; }catch(e){ return null; } }
+function newProject(){ projNew(); closeSheet(); restart(); }
+async function liveFlow(id){
+  live.cost=0; live.tok=0; updateModeBadge();
+  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.format=''; live.title=''; hist=[]; setStage(-1); showTitle();
+  let userContent='(Օգտատերը նոր բացեց հավելվածը։ Սկսիր զրույցը։)';
+  const saved=liveLoad(); let resume=false;
+  if(saved){
+    Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
+      notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||''}); showTitle();
+    chat.innerHTML=saved.html||''; setStage(saved.stage==null?-1:saved.stage); updateModeBadge();
+    sys('💾 Վերականգնված է նախորդ զրույցը · Разговор восстановлен. Նախագծեր՝ 📁');
+    if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
+    resume=true;
+  }
+  while(true){
+    guard(id);
+    if(!resume){
+    live.msgs.push({role:'user', content:userContent});
+    const tr=typingRow(); let res;
+    try{ res = await liveCall(); }
+    catch(e){ tr.remove(); guard(id);
+      live.msgs.pop();
+      if(e && /^code/.test(e.message)){ await say('Կենդանի ռեժիմի համար պետք է մուտքի կոդ 🔑 Մուտքագրեք այն ⚙ կարգավորումներում, կամ ընտրեք դեմո ռեժիմը։', id); openSettings(); }
+      else await say('Կապի խնդիր առաջացավ 😕 Փորձե՞նք նորից։', id);
+      sys('Սխալ՝ '+(e && e.message ? e.message : e));
+      await prompt(id,{options:[{label:'↻ Փորձել նորից',primary:true}], back:false});
+      continue; }
+    tr.remove(); guard(id);
+    live.msgs.push({role:'assistant', content:res.content});
+    live.turns.push(res.parsed);
+    await liveRender(id, res.parsed, true);
+    liveSave();
+    }
+    resume=false;
+    let r;
+    for(;;){
+      hist = live.turns.length>1 ? [1] : [];   // кнопка «Հետ», когда есть куда вернуться
+      const cur = live.turns[live.turns.length-1];
+      try{
+        const job = cur.image_job;
+        let plan = null;
+        if(job && job.kind && job.kind!=='none' && !cur.image_done && live.bal && live.bal.images && live.bal.images.enabled){
+          plan = jobPlan(job);
+          if(plan.missing){ if(!cur.plan_shown){ sys('🎨 '+plan.missing); cur.plan_shown=true; } plan=null; }
+          else if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
+        }
+        const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : []).concat(cur.options||[]);
+        r = await prompt(id,{options:opts, own:true, free:true, placeholder:cur.input_hint||'Իմ պատասխանը…'});
+        const pick = plan && modelByLabel(r.label, drawLabel);
+        if(pick){
+          const res = await drawLoop(id, plan, pick);
+          if(!res) continue;
+          cur.image_done = true; liveSave();
+          r = {label:res};
+        }
+        break;
+      }catch(e){
+        if(e!==BACK) throw e;
+        guard(id);
+        live.msgs.pop(); live.msgs.pop(); live.turns.pop();
+        sys('↩ Վերադառնում ենք նախորդ հարցին');
+        await liveRender(id, live.turns[live.turns.length-1], false);
+        liveSave();
+      }
+    }
+    if(r.label.startsWith('📎') && pendingFiles){
+      userContent = (await fileBlocks(pendingFiles)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'}]);
+      pendingFiles=null;
+    } else userContent = r.label;
+  }
+}
+/* Картинки через сервер (Magnific). Платно: только по кнопке, цена на кнопке.
+   Порядок по правилам: лицо 3:4 → облик на утверждённом лице → лист из 3 панелей; образцы — только утверждённые. */
+/* Три модели на выбор; рекомендуется всегда Seedream 5.5. Цена в кредитах Magnific, ~$1 за 1000. */
+const IMG_MODELS_DEFAULT=[
+  {id:'seedream-5-5', name:'Seedream 5.5', credits:40, recommended:true},
+  {id:'nano-banana-2-1', name:'Nano Banana 2.1', credits:65},
+  {id:'gpt-2-6', name:'GPT 2.6', credits:135}];
+const IMG_WHY={
+  'seedream-5-5':'լավ որակ, ամենաէժանը · хорошее качество, дешевле всех',
+  'nano-banana-2-1':'ամենալավն է պահում դեմքը նմուշից · лучше всех держит лицо по образцу',
+  'gpt-2-6':'ամենաճշգրիտը մանրուքներում և տեքստում, ամենաթանկը · точнее всех в деталях и надписях, дороже всех',
+  'seedream-5-pro':'Seedream-ի ամենաուժեղ տարբերակը, թանկ · самый сильный Seedream, дорогой',
+  'gpt-2-5':'ճշգրիտ մանրուքներում և տեքստում · точен в деталях и надписях'};
+function imgModels(){ const l=((live.bal&&live.bal.images&&live.bal.images.models)||IMG_MODELS_DEFAULT).filter(m=>m.available!==false); return l.slice().sort((a,b)=>(b.recommended?1:0)-(a.recommended?1:0)); }
+const usd=c=>'~$'+(c/1000).toFixed(c<100?3:2).replace(/0$/,'');
+function drawLabel(m){ return `🎨 ${m.name} · ${m.credits} կրեդիտ`+(m.recommended?' · ⭐ խորհուրդ եմ տալիս':''); }
+function redoLabel(m, same){ return same ? `🔄 Նորից՝ զրոյից · ${m.name} · ${m.credits} կրեդիտ` : `🔄 Փորձել ${m.name} · ${m.credits} կրեդիտ`; }
+function modelByLabel(label, fn){ return imgModels().find(m=>fn(m)===label) || null; }
+const APPROVE_LABEL='✅ Հաստատել';
+function jobPlan(job){
+  const subj=(job.subject||'').trim();
+  const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
+  if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։ · Сначала утверждаем лицо, потом облик.`};
+  if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։ · Сначала утверждаем облик, потом лист.`};
+  let need=(job.uses||[]).slice();
+  if(job.kind==='look') need=['face:'+subj];
+  if(job.kind==='sheet') need=['look:'+subj,'face:'+subj];
+  if(job.kind==='face') need=[];
+  const refs=[];
+  for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a)) refs.push(a); }
+  if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։ · Для опорного кадра сначала нужна утверждённая локация.'};
+  if(job.kind==='keyframe' && !refs.some(a=>a.kind==='face')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված դեմք։ · Для опорного кадра нужно утверждённое лицо героя.'};
+  const aspect = KIND_FMT[job.kind] || (job.aspect==='project' || !job.aspect ? (live.format||'9:16') : job.aspect);
+  return {job, kind:job.kind, subject:subj, refs:refs.slice(0,5), aspect};
+}
+function planCard(plan){
+  const th=plan.refs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(ROLE_HY[a.kind]||'')} ← ${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('');
+  return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու · что нарисую</span>
+    <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
+    <p class="cap">Ձևաչափ ${esc(plan.aspect)}${plan.refs.length?' · նմուշներով':''}</p>
+    <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
+    <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
+    ${plan.refs.length?`<p class="cap">Նմուշներ և դերերը՝</p><div class="thumbs">${th}</div>`:'<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։</p>'}</div>`;
+}
+async function drawLoop(id, plan, model){
+  for(;;){
+    const asset = await drawImage(id, plan, model);
+    if(!asset) return null;
+    const others = imgModels().filter(m=>m.id!==model.id);
+    const r2 = await prompt(id,{options:[{label:APPROVE_LABEL,primary:true},{label:redoLabel(model,true)}].concat(others.map(m=>({label:redoLabel(m,false)}))), own:true, free:true, back:false, placeholder:'Ինչ փոխել նկարում…'});
+    if(r2.label===APPROVE_LABEL){
+      live.assets.forEach(a=>{ if(a.kind===asset.kind && a.subject===asset.subject) a.approved=false; });
+      asset.approved=true; liveSave();
+      sys(`✅ Հաստատված է՝ ${KIND_HY[asset.kind]||asset.kind} · ${asset.subject}`);
+      return `(Օգտատերը հաստատեց նկարը՝ ${asset.kind}:${asset.subject}։ Այժմ այն հաստատված նմուշ է։)`;
+    }
+    if(r2.label===redoLabel(model,true)) continue;   // новая чистая генерация из тех же утверждённых образцов
+    const sw = others.find(m=>redoLabel(m,false)===r2.label);
+    if(sw){ model = sw; continue; }                   // та же задача, другая модель
+    return `(Նկարը՝ ${asset.kind}:${asset.subject}, չի հաստատվել։ Օգտատիրոջ դիտողությունները՝) ${r2.label}`;
+  }
+}
+async function drawImage(id, plan, model){
+  const base=liveServer().replace(/\/$/,''); const H={'content-type':'application/json','x-viz-code':liveCode()};
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎨 Նկարում եմ… ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)}</span><div class="ph">⏳</div></div></div>`;
+  chat.appendChild(row); scroll();
+  const fail=(msg)=>{ row.remove(); sys('🎨 '+msg); return null; };
+  let d;
+  try{ const r=await fetch(base+'/image',{method:'POST',headers:H,body:JSON.stringify({kind:plan.kind, prompt:plan.job.prompt, refs:plan.refs.map(a=>a.url), aspect:plan.aspect, model:model.id})}); d=await r.json().catch(()=>({}));
+    if(d.images && live.bal){ live.bal.images=d.images; }
+    if(!r.ok || d.error){
+      if(d.error==='limit_day') return fail('Այսօրվա նկարների սահմանը սպառված է · Дневной лимит картинок исчерпан');
+      if(d.error==='limit_total') return fail('Նկարների ընդհանուր սահմանը սպառված է · Общий лимит картинок исчерпан');
+      if(d.error==='model_unavailable') return fail(`${d.name||model.name}-ը դեռ հասանելի չէ, ընտրեք այլ մոդել · ${d.name||model.name} пока недоступна, выберите другую модель`);
+      return fail('Չստացվեց · Ошибка: '+(d.error||r.status)+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
+    }
+  }catch(e){ return fail('Կապի խնդիր · '+e.message); }
+  const t0=Date.now();
+  while(Date.now()-t0 < 240000){
+    await sleep(3000); guard(id);
+    let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
+    if(st.status==='COMPLETED' && st.urls && st.urls.length){
+      const u=esc(st.urls[0]);
+      const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name};
+      live.assets.push(asset);
+      row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել / открыть</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
+      row.querySelector('img').addEventListener('load',scroll); scroll(); updateModeBadge(); liveSave();
+      return asset;
+    }
+    if(st.status==='FAILED') return fail('Նկարը չստացվեց · Генерация не удалась');
+  }
+  return fail('Շատ երկար է տևում · Слишком долго, попробуйте ещё раз');
+}
+function balLine(){
+  const b=live.bal; if(!b) return '';
+  const o=b.official;
+  if(o && o.spent!=null){
+    const t=o.as_of? new Date(o.as_of).toLocaleString('ru',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+    return `<br><b>💳 Իրական ծախս (Anthropic${t?', '+t:''})՝ $${o.spent.toFixed(2)} · մնացել $${Math.max(0,b.budget-o.spent).toFixed(2)} / $${b.budget.toFixed(0)}</b>`+(b.spent!=null?` · գնահատական՝ $${b.spent.toFixed(2)}`:'');
+  }
+  if(b.spent==null) return '';
+  return ` · <b>💳 մնացել ≈ $${Math.max(0,b.budget-b.spent).toFixed(2)}</b> / $${b.budget.toFixed(0)} (ծախսված ≈ $${b.spent.toFixed(2)})`;
+}
+async function fetchBalance(){
+  if(!liveServer()) return;
+  try{ const r=await fetch(liveServer().replace(/\/$/,'')+'/balance',{headers:{'x-viz-code':liveCode()}}); const d=await r.json(); if(r.ok && d && d.budget!=null){ live.bal=d; updateModeBadge(); } }catch(e){}
+}
+function updateModeBadge(){
+  const b=document.getElementById('modeBadge'); if(!b) return;
+  b.textContent = live.on ? '⚙ Live' : '⚙ Դեմո';
+  b.className = 'mode'+(live.on?' on':'');
+  const h=document.getElementById('hint'); if(h) h.innerHTML = live.on ? 'Կենդանի ռեժիմ'+balLine()+(live.tok?` · այս զրույցը՝ ≈ $${live.cost.toFixed(3)}`+(live.tier?(live.tier==='strong'?' · ✦ ուժեղ մոդել':' · ⚡ արագ մոդել'):''):'')+'։ Վիզուալիզատորը մտածում է ինքնուրույն։ '+(live.bal&&live.bal.images&&live.bal.images.enabled?`🎨 Նկարներ՝ այսօր ${live.bal.images.day}/${live.bal.images.dayLimit}, ընդամենը ${live.bal.images.total}/${live.bal.images.totalLimit}։ Տեսանյութեր դեռ չկան։`:'Նկարներ և տեսանյութեր դեռ չեն գեներացվում։')+' 📎՝ կցել ռեֆերենս' : 'Նախատիպ. պատասխանները նախապես պատրաստված են, գեներացիաներ չկան։ 📎՝ կցել լուսանկար կամ տեսանյութ · 🔇 Ձայն՝ ձայնային զրույց';
+}
+function openSettings(){
+  document.getElementById('sheetBody').innerHTML=`<h3>⚙ Կարգավորումներ</h3>
+   <p><b>Կենդանի ռեժիմ.</b> Վիզուալիզատորը մտածում է ինքնուրույն՝ գրում է պատմություններ և հասկանում Ձեր պատասխանները։ Առանց սերվերի աշխատում է դեմո ռեժիմը՝ պատրաստի պատասխաններով։</p>
+   <label class="cap">Սերվերի հասցե</label>
+   <input id="srvInp" placeholder="https://….workers.dev" style="width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:15px;margin:4px 0 10px" value="${esc(liveServer())}">
+   <label class="cap">Մուտքի կոդ (եթե տրվել է)</label>
+   <input id="codeInp" type="password" style="width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:15px;margin-top:4px" value="${esc(liveCode())}">
+   <label class="cap" style="display:block;margin-top:10px">🎤 Միկրոֆոն</label>
+   <select id="micSel" style="width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px;margin-top:4px;background:#fff"><option>…</option></select>
+   <p class="cap" style="font-size:12.5px;color:var(--muted)">Ծախս այս սարքում՝ ≈ $${spentAll()}${offTopicLine()}</p>
+   <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="chip primary" onclick="saveSrv()">Պահպանել</button><button class="chip" onclick="demoMode()">Դեմո ռեժիմ</button></div>`;
+  document.getElementById('sheetBg').style.display='block';
+  requestAnimationFrame(()=>document.getElementById('sheet').classList.add('open'));
+  fillMics();
+}
+/* Расход: цены за 1 млн токенов (вход / выход) */
+const PRICES={'claude-opus-5-5':[4,20],'claude-sonnet-5-5':[2,10],'claude-haiku-5-5':[0.10,0.50]};
+function addCost(u, model){
+  if(!u) return; const p=PRICES[model]||PRICES['claude-opus-5-5'];
+  const inp=(u.input_tokens||0), cr=(u.cache_read_input_tokens||0), cw=(u.cache_creation_input_tokens||0), out=(u.output_tokens||0);
+  const usd=(inp*p[0] + cr*p[0]*0.1 + cw*p[0]*1.25 + out*p[1])/1e6;
+  live.cost=(live.cost||0)+usd; live.tok=(live.tok||0)+inp+cr+cw+out;
+  try{ localStorage.setItem('viz_spent', String((parseFloat(localStorage.getItem('viz_spent'))||0)+usd)); }catch(e){}
+  updateModeBadge();
+}
+function addUsd(usd, u){
+  live.cost=(live.cost||0)+usd;
+  if(u) live.tok=(live.tok||0)+(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0)+(u.output_tokens||0);
+  try{ localStorage.setItem('viz_spent', String((parseFloat(localStorage.getItem('viz_spent'))||0)+usd)); }catch(e){}
+  updateModeBadge();
+}
+function offTopicLine(){ const b=live.bal; return b&&b.offTopic!=null ? ' · Թեմայից դուրս հարցեր (բոլորը)՝ '+b.offTopic : ''; }
+function spentAll(){ try{ return (parseFloat(localStorage.getItem('viz_spent'))||0).toFixed(2); }catch(e){ return '0.00'; } }
+async function fillMics(){
+  const sel=document.getElementById('micSel'); if(!sel||!navigator.mediaDevices) return;
+  try{ const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+    let cur=''; try{ cur=localStorage.getItem('viz_mic')||''; }catch(e){}
+    sel.innerHTML='<option value="">Ըստ նախնականի (по умолчанию)</option>'+ds.map((d,i)=>`<option value="${esc(d.deviceId)}"${d.deviceId===cur?' selected':''}>${esc(d.label||('Միկրոֆոն '+(i+1)))}</option>`).join('');
+  }catch(e){}
+}
+function saveSrv(){ try{ const m=document.getElementById('micSel'); if(m) localStorage.setItem('viz_mic', m.value); }catch(e){} try{ localStorage.setItem('viz_server',document.getElementById('srvInp').value.trim()); localStorage.setItem('viz_code',document.getElementById('codeInp').value.trim()); }catch(e){} closeSheet(); restart(); }
+function demoMode(){ try{ localStorage.setItem('viz_server','off'); }catch(e){} closeSheet(); restart(); }
+
+/* ---------- Узлы разговора ---------- */
+const TYPES={ad:'Գովազդ',series:'Մինի-սերիալ',clip:'Երաժշտական տեսահոլովակ',short:'Կրեատիվ հոլովակ'};
+const ret = next => { if(state._ret){ const r=state._ret; delete state._ret; return r; } return next; };
+const NODES = {
+ async hello(id){
+  await say('Բարև Ձեզ 👋 Ես <b>Վիզուալիզատորն</b> եմ՝ Ձեր ուղեցույցը AI-տեսանյութերի աշխարհում։', id);
+  await say('Ես Ձեզ քայլ առ քայլ կտանեմ գաղափարից մինչև պատրաստի հոլովակ։ Կտամ պարզ հարցեր, իսկ Դուք պարզապես պատասխանեք։ Սկսե՞նք։', id);
+  await ask([{label:'Սկսենք',primary:true}], id, false);
+  return 'exp';
+ },
+ async exp(id){
+  await say('Դուք արդեն աշխատե՞լ եք Վիզուալիզատորի հետ։', id);
+  state.exp = await ask([{label:'Ոչ, առաջին անգամ',value:0},{label:'Այո, արդեն աշխատել եմ',value:2}], id);
+  return state.exp===2 ? 'tourShort' : 'tour';
+ },
+ async tour(id){
+  await say('Հիանալի է, ուրեմն սկզբում կարճ ցույց տամ ամբողջ ճանապարհը։ Ցանկացած AI-տեսանյութ պատրաստվում է <b>8 քայլով</b>, ինչպես իսկական կինոյում.', id);
+  await card(`<div class="body" style="padding-bottom:0"><span class="tag">Ճանապարհ՝ գաղափարից մինչև հոլովակ</span></div><ul class="road">${
+    STAGES.map((s,i)=>`<li class="tap" onclick="openStage(${i})"><div class="ic">${s.ic}</div><div style="flex:1"><div class="t">${i+1}. ${s.t}</div><div class="d">${s.d}</div></div><div class="chev">›</div></li>`).join('')}</ul>`, id);
+  await say('Սեղմեք ցանկացած քայլի վրա՝ այս ցուցակում կամ ներքևում, և ես մանրամասն կպատմեմ։ Մենք հաջորդ քայլին անցնում ենք միայն այն ժամանակ, երբ Դուք ինքներդ ասեք։ Իսկ եթե մտափոխվեք, սեղմեք <b>↩ Հետ</b>՝ նախորդ պատասխանը փոխելու համար։', id);
+  await ask([{label:'Հասկանալի է, առաջ',primary:true}], id, false);
+  return 'refs';
+ },
+ async tourShort(id){
+  await say('Հիանալի է, ուրեմն առանց երկար բացատրությունների։ Ճանապարհը՝ սցենար → կերպարներ → լոկացիաներ → կադրեր → ձայներ → պրևիզ → տեսանյութ → մոնտաժ։ Մտափոխվելու դեպքում՝ <b>↩ Հետ</b>։', id);
+  return 'refs';
+ },
+ async refs(id){
+  await say('Եվ մի կարևոր բան՝ ցանկացած պահի կարող եք կցել ռեֆերենս՝ լուսանկար կամ տեսանյութ, 📎 կոճակով ներքևում։ Կամ պարզապես նկարագրեք բառերով, թե ինչ եք ուզում։', id);
+  return 'type';
+ },
+ async type(id){
+  await say('Ի՞նչ եք ուզում ստեղծել։', id);
+  const t = await ask([{label:'📣 Գովազդ',value:'ad'},{label:'🎭 Մինի-սերիալ',value:'series'},
+    {label:'🎵 Երաժշտական տեսահոլովակ',value:'clip'},{label:'⚡ Կրեատիվ հոլովակ',value:'short'},{label:'🤔 Դեռ չգիտեմ',value:'?'}], id);
+  if(t==='?') return 'why';
+  if(TYPES[t]){ state.type=t; state.typeName=TYPES[t]; }
+  else { state.type='other'; state.typeName=t; await say(`Հիանալի գաղափար է՝ «${esc(t)}»։`, id); }
+  return ret(state.type==='clip' ? 'song' : 'subject');
+ },
+ async why(id){
+  await say('Ոչինչ, սա հաճախ հանդիպող պատասխան է։ Ինչի՞ համար է Ձեզ պետք տեսանյութը։', id);
+  const t = await ask([{label:'Վաճառել ապրանք կամ ծառայություն',value:'ad'},{label:'Պատմել պատմություն',value:'series'},
+    {label:'Ցույց տալ երգը',value:'clip'},{label:'Զարմացնել կամ զվարճացնել',value:'short'}], id);
+  if(TYPES[t]){ state.type=t; state.typeName=TYPES[t]; await say(`Ուրեմն Ձեզ հարմար է <b>${TYPES[t]}</b>։`, id); }
+  else { state.type='other'; state.typeName=t; }
+  return state.type==='clip' ? 'song' : 'subject';
+ },
+ async subject(id){
+  const Q={ad:['Ի՞նչ ենք գովազդելու։ Գրեք, թելադրեք կամ կցեք լուսանկար։','Օրինակ՝ սրճարան Երևանում',['Առցանց դասընթաց','Սրճարան','Հագուստի խանութ']],
+    series:['Ինչի՞ մասին է Ձեր պատմությունը։ Մեկ-երկու նախադասությամբ։','Օրինակ՝ երկու ընկեր գտնում են հին քարտեզ',['Ընտանեկան գաղտնիք','Սիրո պատմություն','Կատակերգություն']],
+    short:['Ինչի՞ մասին է Ձեր կրեատիվ հոլովակը։ Ինչով պետք է զարմացնի։','Օրինակ՝ կատուն պատրաստում է սուրճ',['Անսպասելի շրջադարձ','Զվարճալի իրավիճակ','Վիզուալ էֆեկտ']],
+    other:['Պատմեք մանրամասն՝ ի՞նչ պետք է լինի տեսանյութում։','Գրեք կամ թելադրեք Ձեր գաղափարը',[]]}[state.type];
+  await say(Q[0], id);
+  state.subject = await askText(Q[1], id, Q[2]);
+  if(String(state.subject).split(/\s+/).length>=35 && !state._ret){ state.story=String(state.subject); state.storyAsk=1;
+    state.subject=state.story.split(/[.!?։]/)[0].slice(0,80)+'…';
+    await say('Վա՜յ, Դուք արդեն պատմեցիք ամբողջ պատմությունը 👏 Կպահեմ այն։ Մի քանի պարզ հարց էլ, և կվերադառնանք դրան։', id); }
+  return ret('len');
+ },
+ async song(id){
+  await say('Երգն արդեն կա՞։', id);
+  state.song = await ask(['Այո, պատրաստի երգ ունեմ','Ոչ, երաժշտությունը պետք է ստեղծել'], id);
+  return 'mood';
+ },
+ async mood(id){
+  await say('Ինչպիսի՞ն է տեսահոլովակի տրամադրությունը։', id);
+  state.subject = await ask(['Տխուր, քնարական','Էներգետիկ, պարային','Մութ, առեղծվածային','Լուսավոր, ամառային'], id);
+  state.len = 'երգի տևողությունը';
+  return ret('format');
+ },
+ async len(id){
+  await say('Որքա՞ն է տևողությունը։', id);
+  const o = {series:['Սկզբում պիլոտ','5 սերիա','10 և ավելի'], short:['10 վայրկյան','15 վայրկյան','30 վայրկյան'], other:['30 վայրկյան','1 րոպե','3–5 րոպե']}[state.type] || ['15 վայրկյան','30 վայրկյան','60 վայրկյան'];
+  state.len = await ask(o, id);
+  return ret('format');
+ },
+ async format(id){
+  await say('Ո՞ր ֆորմատով։', id);
+  state.format = await ask([{label:'Ուղղահայաց 9:16',small:'հեռախոս, Reels, TikTok',value:'9:16'},{label:'Հորիզոնական 16:9',small:'YouTube, կայք, TV',value:'16:9'}], id);
+  return ret('style');
+ },
+ async style(id){
+  await say('Պատկերի ո՞ր ոճն է Ձեզ ավելի մոտ։ Կարող եք նաև կցել օրինակ 📎։', id);
+  state.style = await ask(['Ինչպես իսկական կինո','Մուլտֆիլմ / անիմացիա','Օգնեք ընտրել'], id);
+  if(state.style==='Օգնեք ընտրել'){ await say('Առաջին աշխատանքի համար խորհուրդ եմ տալիս <b>«ինչպես իսկական կինո»</b>։', id); state.style='Ինչպես իսկական կինո'; }
+  return ret('heroes');
+ },
+ async heroes(id){
+  await say('Քանի՞ գլխավոր հերոս կա։', id);
+  state.heroes = await ask(['Մեկ','Երկու-երեք','Երեքից ավելի','Հերոսներ չկան'], id);
+  return 'passport';
+ },
+ async passport(id){
+  await say('Ահա Ձեր նախագծի անձնագիրը.', id);
+  await card(`<div class="body"><span class="tag">Նախագծի անձնագիր</span><h4>${esc(state.typeName)}</h4><div class="kv">
+    <div>Թեմա</div><div>${esc(String(state.subject))}</div><div>Տևողություն</div><div>${esc(String(state.len))}</div>
+    <div>Ֆորմատ</div><div>${esc(String(state.format))}</div><div>Ոճ</div><div>${esc(String(state.style))}</div><div>Հերոսներ</div><div>${esc(String(state.heroes))}</div></div></div>`, id);
+  const r = await askR([{label:'Ամեն ինչ ճիշտ է, սկսենք',primary:true,value:'ok'},{label:'Ուզում եմ ուղղել',value:'fix'}], id);
+  if(r.value==='ok') return 'sIntro';
+  if(r.value==='fix') return 'fixWhat';
+  await say('Հասկացա։ Ո՞ր տողն է պետք փոխել։', id);
+  return 'fixWhat';
+ },
+ async fixWhat(id){
+  await say('Ի՞նչն ենք ուղղում։', id);
+  const f = await ask([{label:'Տեսակը',value:'type'},{label:'Թեման',value:'subject'},{label:'Տևողությունը',value:'len'},{label:'Ֆորմատը',value:'format'},{label:'Ոճը',value:'style'},{label:'Հերոսները',value:'heroes'}], id);
+  if(!NODES[f]){ await say('Հասկացա, կհաշվի առնեմ։', id); return 'passport'; }
+  if(f!=='type') state._ret='passport';
+  if(f==='subject' && state.type==='clip') return 'mood';
+  return f;
+ },
+
+ /* ---- Шаг 1. Сценарий: не закрываем, пока не ясно и пока человек сам не скажет «дальше» ---- */
+ async sIntro(id){
+  setStage(0);
+  await say('✍️ <b>Քայլ 1. Սցենար։</b> Նախքան պլան գրելը ուզում եմ լավ հասկանալ Ձեր գաղափարը։ Մի քանի հարց։', id);
+  return 'sAud';
+ },
+ async sAud(id){
+  await say('Ո՞վ է Ձեր հանդիսատեսը։', id);
+  state.aud = await ask(['Երիտասարդներ 18–30','Ընտանիքներ','Բիզնես, մասնագետներ','Բոլորը'], id);
+  return 'sFeel';
+ },
+ async sFeel(id){
+  await say('Ի՞նչ զգացողություն պետք է մնա դիտողի մոտ վերջում։', id);
+  state.feel = await ask(['Ոգեշնչում','Ծիծաղ','Հուզմունք','Հետաքրքրություն, ուզում եմ ավելին'], id);
+  return 'sMsg';
+ },
+ async sMsg(id){
+  await say('Ո՞րն է գլխավոր միտքը, որ դիտողը պետք է հիշի։ Մեկ նախադասությամբ։', id);
+  state.msg = await askText('Օրինակ՝ «AI-ով ֆիլմ նկարելը հեշտ է»', id);
+  return 'sVoice';
+ },
+ async sVoice(id){
+  await say('Հոլովակում խոսք կլինի՞։', id);
+  state.voice = await ask(['Կադրից դուրս ձայն (հաղորդավար)','Հերոսները խոսում են','Առանց խոսքի, միայն երաժշտություն'], id);
+  state.planV = 1; state.changes = [];
+  return 'sPlan';
+ },
+ async sPlan(id){
+  const s=esc(String(state.subject));
+  const beats = {
+    ad:['Առաջին վայրկյանները (0–3 վ)՝ '+esc(String(state.aud))+'-ին ծանոթ խնդիր','Խնդիրը սրվում է','Լուծում՝ «'+s+'»','Արդյունք՝ '+esc(String(state.feel)).toLowerCase(),'Գլխավոր միտքը՝ «'+esc(String(state.msg))+'»'],
+    series:['Սկիզբ՝ '+s,'Առաջին տարօրինակությունը','Շրջադարձ, որը փոխում է ամեն ինչ','Սերիայի ավարտ՝ '+esc(String(state.feel)).toLowerCase()],
+    short:['Առաջին վայրկյանները (0–2 վ)՝ անսովոր կադր','Զարգացում՝ «'+s+'»','Շրջադարձ՝ այն, ինչ ոչ ոք չէր սպասում','Ավարտ՝ '+esc(String(state.feel)).toLowerCase()],
+    clip:['Ներածություն՝ տրամադրությունը «'+s+'»','Տուն՝ պատմության զարգացում','Կրկներգ՝ շարժում, լույս, տեսախցիկը մոտենում է','Ավարտ՝ '+esc(String(state.feel)).toLowerCase()],
+    other:['Սկիզբ՝ ուշադրություն գրավող կադր','Հիմնական մաս՝ «'+s+'»','Գագաթնակետ','Ավարտ՝ '+esc(String(state.feel)).toLowerCase()]}[state.type];
+  await say(state.planV===1 ? 'Ձեր պատասխանների հիման վրա ահա պլանի առաջին տարբերակը.' : 'Ահա թարմացված պլանը.', id);
+  await card(`<div class="body"><span class="tag">Պլան · տարբերակ ${state.planV}</span><ol class="beats">${beats.map(b=>`<li>${b}</li>`).join('')}</ol>
+    <div class="kv" style="margin-top:6px"><div>Խոսք</div><div>${esc(String(state.voice))}</div></div>
+    ${state.changes.length?`<div class="cap">✏️ Հաշվի է առնված՝ ${state.changes.map(c=>'«'+esc(c)+'»').join(', ')}</div>`:''}
+    <div class="cap">Սա պատմության կմախքն է, դեռ ոչ թե պատմությունը։ Դեմո ռեժիմում այն կազմվում է ձևանմուշով, իսկ կենդանի ռեժիմում (⚙)՝ Վիզուալիզատորի կողմից։</div></div>`, id);
+  await say('Սա՞ է այն, ինչ ուզում եք։', id);
+  const r = await askR([{label:'👍 Այո, պլանը ճիշտ է',primary:true,value:'ok'},{label:'✏️ Փոխել',value:'chg'}], id);
+  if(r.value==='ok') return 'sStory';
+  if(r.value==='chg') return 'sChange';
+  state.changes.push(r.label); state.planV++;
+  await say('Հասկացա, ուղղում եմ։', id);
+  return 'sPlan';
+ },
+ async sChange(id){
+  await say('Ի՞նչ փոխել պլանում։ Գրեք, թելադրեք կամ կցեք օրինակ։', id);
+  const c = await askText('Օրինակ՝ սկզբում ավելի շատ հումոր', id, ['Սկիզբը','Ավարտը','Ավելի կարճ','Ավելի դինամիկ']);
+  state.changes.push(c); state.planV++;
+  return 'sPlan';
+ },
+ /* ---- История: план ещё не история. Без настоящей истории к персонажам не идём ---- */
+ async sStory(id){
+  if(state.storyOk) return 'sDone';
+  if(state.story){ await say('Պլանը պատրաստ է, իսկ պատմությունը Դուք արդեն պատմել եք։ Ահա այն։', id); return 'sStoryShow'; }
+  await say('Մի կարևոր բան. <b>պատմությունը դեռ չկա</b> 🙂 Այն, ինչ ունենք, պլան է՝ կմախք։ Իսկ պատմությունն այն է, երբ պարզ է՝ <b>ով</b> է հերոսը, <b>ինչ է նրա հետ կատարվում</b>, <b>ինչն է փոխվում</b> և <b>ինչով է ավարտվում</b>։ Առանց դրա չենք անցնի կերպարներին։', id);
+  await say('Ինչպե՞ս ենք անում։', id);
+  const r = await askR([{label:'✨ Գրիր դու, ես կնայեմ',primary:true,value:'draft'},{label:'🗣 Ես ինքս կպատմեմ',value:'tell'}], id);
+  if(r.value==='draft'){ state.storyBy='guide'; state.storyV=1; state.storyNotes=[]; return 'sStoryShow'; }
+  if(r.value==='tell') return 'sTell';
+  return absorbStory(r.label);
+ },
+ async sTell(id){
+  await say('Պատմեք այնպես, ինչպես ընկերոջը կպատմեիք։ Կարող եք գրել կամ թելադրել 🎙։ Ոչ մի արտահայտություն սխալ չէ։', id);
+  const t = await askText('Օրինակ՝ մի տղա ամեն առավոտ…', id);
+  return absorbStory(t);
+ },
+ async sMore(id){
+  await say(`Սա լավ սկիզբ է, բայց դեռ գաղափար է, ոչ թե պատմություն։ Օգնեք ինձ մի քիչ. <b>${['ինչ է կատարվում սկզբում','ինչն է ամեն ինչ փոխում','ինչով է ավարտվում'][Math.min(2,(state.storyAsk||1)-1)]}</b>։`, id);
+  const t = await askText('Գրեք մի քանի բառ', id, ['Դու մտածիր, ես կնայեմ']);
+  if(/^Դու մտածիր/.test(t)){ state.storyBy='guide'; state.storyV=1; state.storyNotes=[]; state.seed=state.story; delete state.story; return 'sStoryShow'; }
+  return absorbStory(t);
+ },
+ async sStoryShow(id){
+  const txt = state.storyBy==='guide' ? draftStory() : esc(String(state.story)).replace(/\n/g,'<br>');
+  await card(`<div class="body"><span class="tag">Պատմություն · տարբերակ ${state.storyV||1}</span><div class="story">${txt}</div>
+    ${(state.storyNotes||[]).length?`<div class="cap">✏️ Հաշվի է առնված՝ ${state.storyNotes.map(c=>'«'+esc(c)+'»').join(', ')}</div>`:''}
+    ${state.storyBy==='guide'?'<div class="cap">Դեմո ռեժիմում պատմությունը հավաքվում է Ձեր պատասխաններից։ Կենդանի ռեժիմում (⚙) Վիզուալիզատորը կգրի իսկական, ամբողջական պատմություն։</div>':''}</div>`, id);
+  await say('Սա՞ է Ձեր պատմությունը։ Եթե ինչ-որ բան այն չէ, ասեք՝ ինչ փոխել։', id);
+  const r = await askR([{label:'👍 Այո, սա է',primary:true,value:'ok'},{label:'✏️ Փոխել',value:'chg'}], id);
+  if(r.value==='ok'){ state.storyOk=true; return 'sDone'; }
+  let c=r.label;
+  if(r.value==='chg'){ await say('Ի՞նչ փոխենք։', id); c = await askText('Օրինակ՝ ավարտն ավելի ուրախ', id, ['Ավարտը','Հերոսին','Ավելի զվարճալի','Ավելի հուզիչ']); }
+  state.storyNotes=(state.storyNotes||[]).concat([c]); state.storyV=(state.storyV||1)+1;
+  if(state.storyBy!=='guide') state.story += '\n✏️ '+c;
+  await say('Հասկացա, ուղղում եմ։', id);
+  return 'sStoryShow';
+ },
+ async sDone(id){
+  if(!state.storyOk) return 'sStory';
+  const nx = state.heroes==='Հերոսներ չկան' ? ['լոկացիաներ','լոկացիաներին'] : ['կերպարներ','կերպարներին'];
+  await say(`Սցենարը պատրաստ է ✅ Անցնե՞նք հաջորդ քայլին՝ <b>${nx[0]}</b>, թե՞ դեռ աշխատենք սցենարի վրա։`, id);
+  const r = await askR([{label:`Այո, անցնենք ${nx[1]}`,primary:true,value:'go'},{label:'Դեռ աշխատենք սցենարի վրա',value:'stay'}], id);
+  if(r.value==='go') return state.heroes==='Հերոսներ չկան' ? 'locIntro' : 'chIntro';
+  if(r.value!=='stay') state.changes.push(r.label), state.planV++;
+  return r.value==='stay' ? 'sChange' : 'sPlan';
+ },
+};
+
+/* ---- Шаги 2–6 по одной схеме: пример → описание/референс → уточнения → результат → «да» → дальше только по слову человека ---- */
+function makeStage(key, idx, cfg){
+  NODES[key+'Intro'] = async id=>{ setStage(idx);
+    await say(cfg.intro, id);
+    if(cfg.ex) await card(exampleCard(cfg.ex, cfg.exCap), id);
+    return key+'Desc'; };
+  NODES[key+'Desc'] = async id=>{
+    await say(cfg.ask, id);
+    state[key] = { desc: await askText(cfg.ph, id, cfg.quick||[]), extra:[], v:1 };
+    return cfg.qs && cfg.qs.length ? key+'Q0' : (cfg.paid ? key+'Pay' : key+'Res'); };
+  (cfg.qs||[]).forEach((q,i)=>{
+    NODES[key+'Q'+i] = async id=>{
+      await say(q.q, id);
+      state[key][q.f] = await ask(q.o, id);
+      return i+1<cfg.qs.length ? key+'Q'+(i+1) : (cfg.paid ? key+'Pay' : key+'Res'); };
+  });
+  if(cfg.paid) NODES[key+'Pay'] = async id=>{
+    await card(`<div class="body"><h4>Պատրաստ է գործարկման</h4><div class="price">💳 Սա վճարովի գեներացիա է՝ մոտավորապես <b>N կրեդիտ</b> Ձեր փաթեթից։</div></div>`, id);
+    const r = await askR([{label:'✅ Այո, գործարկիր',primary:true,value:'go'},{label:'Ոչ հիմա',value:'no'}], id);
+    if(r.value==='no'){ await say('Լավ, ոչինչ չենք ծախսում։ Երբ պատրաստ լինեք, ասեք։', id); return key+'Pay'; }
+    if(r.value!=='go'){ state[key].extra.push(r.label); }
+    await say('Գործարկում եմ… ⏳', id);
+    return key+'Res'; };
+  NODES[key+'Res'] = async id=>{
+    const st=state[key];
+    const rows=[['Ձեր նկարագրությունը', st.desc]].concat((cfg.qs||[]).map(q=>[q.k, st[q.f]])).concat(st.extra.length?[['Ուղղումներ', st.extra.join('; ')]]:[]);
+    await card(resultCard(cfg.resTitle+' · տարբերակ '+st.v, rows), id);
+    await say(cfg.check, id);
+    const r = await askR([{label:'👍 Այո, ճիշտ է',primary:true,value:'ok'},{label:'✏️ Փոխել',value:'chg'}], id);
+    if(r.value==='ok') return key+'Next';
+    if(r.value==='chg') return key+'Chg';
+    st.extra.push(r.label); st.v++; await say('Հասկացա, ուղղում եմ։', id);
+    return key+'Res'; };
+  NODES[key+'Chg'] = async id=>{
+    await say('Ի՞նչ փոխել։ Գրեք, թելադրեք կամ կցեք 📎 օրինակ։', id);
+    const c = await askText('Ի՞նչ փոխել…', id, cfg.chgQuick||[]);
+    state[key].extra.push(c); state[key].v++;
+    return key+'Res'; };
+  NODES[key+'Next'] = async id=>{
+    await say(cfg.done, id);
+    const r = await askR([{label:cfg.goLabel,primary:true,value:'go'},{label:'Դեռ աշխատենք այս քայլի վրա',value:'stay'}], id);
+    if(r.value==='go') return cfg.next;
+    if(r.value!=='stay') state[key].extra.push(r.label), state[key].v++;
+    return r.value==='stay' ? key+'Chg' : key+'Res'; };
+}
+makeStage('ch',1,{
+  intro:'🧑 <b>Քայլ 2. Կերպարներ։</b> Յուրաքանչյուր հերոսի համար պատրաստում ենք «նմուշ»՝ դեմքը մոտիկից և ամբողջ հասակով, մոխրագույն ֆոնի վրա։ Այսպես հերոսը բոլոր կադրերում նույնն է մնում։ Ահա, թե ինչ տեսք ունի նմուշը.',
+  ex:EX.chars, exCap:'Սա միայն օրինակ է, թե ինչպես է կառուցված նմուշը։ Ձեր հերոսը կստեղծվի Ձեր նկարագրությամբ։',
+  ask:'Հիմա նկարագրեք Ձեր գլխավոր հերոսին՝ ով է նա, ինչ տեսք ունի, ինչ է հագնում։ Կամ կցեք լուսանկար 📎։',
+  ph:'Օրինակ՝ 30 տարեկան տղամարդ, կարճ մորուք, սև վերարկու',
+  qs:[{q:'Քանի՞ տարեկան է հերոսը։', f:'age', k:'Տարիք', o:['18–25','26–40','41–60','60+']},
+      {q:'Ինչպիսի՞ն է նրա ոճը։', f:'look', k:'Ոճ', o:['Պարզ, առօրյա','Էլեգանտ','Սպորտային','Ֆանտաստիկ']}],
+  resTitle:'Ձեր հերոսի նմուշը', check:'Այսպիսի՞ն եք պատկերացնում Ձեր հերոսին։',
+  done:'Կերպարը պատրաստ է ✅ Անցնե՞նք հաջորդ քայլին՝ <b>լոկացիաներ</b>։', goLabel:'Այո, անցնենք լոկացիաներին', next:'locIntro',
+  chgQuick:['Այլ դեմք','Այլ հագուստ','Ավելի երիտասարդ','Ավելի մեծ'],
+});
+makeStage('loc',2,{
+  intro:'🏛️ <b>Քայլ 3. Լոկացիաներ։</b> Գործողության վայրը նկարում ենք մեկ նկարով, և հետո հերոսին «տեղադրում» ենք այնտեղ յուրաքանչյուր կադրում։',
+  ex:EX.loc, exCap:'Սա միայն օրինակ է։ Ձեր վայրը կստեղծվի Ձեր նկարագրությամբ կամ ռեֆերենսով։',
+  ask:'Որտե՞ղ է կատարվում գործողությունը։ Նկարագրեք վայրը կամ կցեք լուսանկար 📎։',
+  ph:'Օրինակ՝ փոքր սրճարան, առավոտյան լույս', quick:['Բնակարան','Սրճարան','Փողոց','Գրասենյակ'],
+  qs:[{q:'Օրվա ո՞ր ժամն է։', f:'time', k:'Ժամ', o:['Առավոտ','Ցերեկ','Երեկո','Գիշեր']}],
+  resTitle:'Ձեր լոկացիան', check:'Այսպիսի՞ն եք պատկերացնում վայրը։',
+  done:'Լոկացիան պատրաստ է ✅ Անցնե՞նք հաջորդ քայլին՝ <b>կադրեր</b>։', goLabel:'Այո, անցնենք կադրերին', next:'shIntro',
+});
+makeStage('sh',3,{
+  intro:'🎞️ <b>Քայլ 4. Կադրեր։</b> Տեսարանը բաժանում ենք պլանների՝ ընդհանուր, միջին, խոշոր։ Օրինակ՝ ահա, թե ինչ տեսք ունի ռասկադրովկան.',
+  ex:`<div class="body"><table class="shots"><tr><td>Պլան 1 · 4 վ</td><td>Ընդհանուր։ Հերոսը մտնում է։</td></tr><tr><td>Պլան 2 · 3 վ</td><td>Միջին։ Նկատում է ինչ-որ բան։</td></tr><tr><td>Պլան 3 · 4 վ</td><td>Խոշոր։ Դեմքի արտահայտություն։</td></tr></table></div>`,
+  exCap:'Սա միայն օրինակ է։ Ձեր պլանները կկազմվեն Ձեր սցենարից։',
+  ask:'Կա՞ արդյոք կոնկրետ պահ, որը պետք է անպայման լինի կադրում։ Նկարագրեք կամ կցեք օրինակ 📎։',
+  ph:'Օրինակ՝ վերջում խոշոր պլանով ժպիտ', quick:['Ոչ, վստահում եմ Ձեզ'],
+  qs:[{q:'Ինչպիսի՞ ռիթմ եք ուզում։', f:'pace', k:'Ռիթմ', o:['Հանգիստ','Միջին','Արագ, դինամիկ']}],
+  resTitle:'Ձեր ռասկադրովկան', check:'Պլանների բաժանումը ճի՞շտ է։',
+  done:'Կադրերը պատրաստ են ✅ Անցնե՞նք <b>ձայներին</b>։ Խոսքը ձայնագրում ենք պրևիզից առաջ։', goLabel:'Այո, անցնենք ձայներին', next:'snd',
+});
+makeStage('pv',5,{
+  intro:'🧊 <b>Քայլ 6. Պրևիզ։</b> Պարզ ֆիգուրները պատրաստի ձայնի ներքո ցույց են տալիս, թե ինչպես են շարժվում հերոսներն ու տեսախցիկը։ Սա անվճար է, և սխալները միանգամից երևում են։',
+  ex:EX.previz, exCap:'Սա միայն օրինակ է՝ կապույտ ֆիգուրները հերոսներն են, կետագիծը՝ տեսախցիկի շարժումը։',
+  ask:'Ինչպե՞ս պետք է շարժվի տեսախցիկը։ Նկարագրեք կամ կցեք օրինակ 📎։',
+  ph:'Օրինակ՝ դանդաղ մոտենում է հերոսին', quick:['Անշարժ','Դանդաղ մոտենում է','Հետևում է հերոսին'],
+  resTitle:'Ձեր պրևիզը', check:'Շարժումը ճի՞շտ է։',
+  done:'Պրևիզը պատրաստ է ✅ Անցնե՞նք <b>անիմացիային</b>՝ իրական տեսանյութին։', goLabel:'Այո, անցնենք անիմացիային', next:'anIntro',
+});
+makeStage('an',6,{
+  intro:'🎬 <b>Քայլ 7. Անիմացիա։</b> Հիմա նմուշներից, լոկացիայից և պրևիզից պատրաստում ենք իրական տեսանյութ։ Յուրաքանչյուր գեներացիա վճարովի է, ուստի միշտ նախ ցույց եմ տալիս գինը։',
+  ex:EX.anim, exCap:'Այստեղ կհայտնվի Ձեր տեսանյութը։',
+  ask:'Ինչ-որ բան կա՞, որ կարևոր է հենց շարժման մեջ՝ էմոցիա, ժեստ, արագություն։ Կամ կցեք օրինակ 📎։',
+  ph:'Օրինակ՝ հերոսը դանդաղ շրջվում է դեպի տեսախցիկը', quick:['Ոչ, ամեն ինչ պարզ է'],
+  paid:true, resTitle:'Ձեր տեսանյութը', check:'Դուբլը դուր գալի՞ս է։',
+  done:'Տեսանյութը պատրաստ է ✅ Անցնե՞նք <b>մոնտաժին</b>։', goLabel:'Այո, անցնենք մոնտաժին', next:'edit',
+  chgQuick:['Եվս մեկ դուբլ','Ավելի դանդաղ','Այլ էմոցիա'],
+});
+Object.assign(NODES, {
+ async snd(id){
+  setStage(4);
+  await say('🎧 <b>Քայլ 5. Ձայներ։</b> Հերոսների խոսքը ձայնագրում ենք <b>պրևիզից առաջ</b>. հետո տեսարանի ժամանակն ու տեսախցիկը կկառուցենք հենց այս ձայնագրություններից, և թանկ տեսագեներացիաները կստացվեն առաջին անգամից։ Աղմուկներն ու երաժշտությունը կավելացնենք մոնտաժում։ Տեսարանում ո՞վ է խոսում։', id);
+  state.sound = await ask(['Հերոսները խոսում են','Կադրից դուրս ձայն (հաղորդավար)','Խոսք չկա'], id);
+  await say('Կարող եք կցել ձայնի օրինակ 📎, և ես կառաջարկեմ նմանատիպ ձայներ լսելու համար։ Ձայները պատրաստ են ✅ Անցնե՞նք <b>պրևիզին</b>։', id);
+  const r = await askR([{label:'Այո, անցնենք պրևիզին',primary:true,value:'go'}], id);
+  if(r.value!=='go'){ state.soundNote=r.label; await say('Հասկացա, կհաշվի առնեմ։', id); }
+  return 'pvIntro';
+ },
+ async edit(id){
+  setStage(7);
+  await say('✂️ <b>Քայլ 8. Մոնտաժ։</b> Միացնում ենք պլաններն ու ձայնը, և հոլովակը պատրաստ է 🎉', id);
+  setStage(8);
+  await card(`<div class="body"><h4>🎉 Դուք անցաք ամբողջ ճանապարհը</h4><ul class="road" style="padding:0">${
+    STAGES.map((s,i)=>`<li class="tap" style="padding:6px 4px" onclick="openStage(${i})"><div class="ic">✅</div><div class="t" style="flex:1">${s.t}</div><div class="chev">›</div></li>`).join('')}</ul>
+    <div class="cap">Սա նախատիպ է։ Աշխատող տարբերակում յուրաքանչյուր քայլում Վիզուալիզատորը կտա իրական պատասխաններ և իրական գեներացիաներ։</div></div>`, id);
+  await ask([{label:'↻ Անցնել նորից',primary:true}], id, false);
+  return null;
+ },
+});
+
+/* История из ответов (демо). В живом режиме историю пишет сам гид. */
+function absorbStory(t){
+  t=String(t).trim();
+  state.story = state.story ? state.story+'\n'+t : t;
+  const words = state.story.split(/\s+/).length;
+  state.storyAsk=(state.storyAsk||0)+1;
+  if(words<25 && state.storyAsk<=3) return 'sMore';
+  state.storyBy='user'; state.storyV=1; state.storyNotes=[];
+  return 'sStoryShow';
+}
+function draftStory(){
+  const s=esc(String(state.seed||state.subject||'')), f=esc(String(state.feel||'')).toLowerCase(), m=esc(String(state.msg||''));
+  const hero = state.heroes==='Հերոսներ չկան' ? 'Տեսախցիկը' : 'Մեր հերոսը';
+  const T = {
+   ad:[`Սովորական առավոտ է։ ${hero} հերթական անգամ բախվում է նույն խնդրին ու հոգնած նայում է ժամացույցին։`,
+       `Ամեն ինչ ավելի վատ է դառնում՝ ուշանում է, նյարդայնանում, ոչինչ չի ստացվում։`,
+       `Ու հանկարծ նա հանդիպում է «${s}»-ին։ Մի քանի վայրկյան, և ամեն ինչ փոխվում է։`,
+       `Վերջում նա ժպտում է։ Դիտողի մոտ մնում է ${f}, իսկ էկրանին՝ «${m}»։`],
+   series:[`Ամեն ինչ սկսվում է այսպես՝ ${s}։`,`Սկզբում ամեն ինչ նման է սովորական օրվա, բայց մի մանրուք չի տեղավորվում՝ ինչ-որ մեկը ստում է։`,
+       `Սերիայի կեսին ${hero.toLowerCase()} գտնում է ապացույց, որը շուռ է տալիս ամեն ինչ։`,`Վերջին կադրը՝ դուռը բացվում է, և մենք տեսնում ենք մեկին, ում ոչ ոք չէր սպասում։ Մնում է ${f}։`],
+   short:[`Առաջին վայրկյանը՝ անսովոր կադր, որից հնարավոր չէ հայացքը կտրել։`,`Մենք տեսնում ենք՝ ${s}։ Թվում է, թե հասկանում ենք՝ ինչ է լինելու։`,
+       `Բայց վերջին պահին տեղի է ունենում բոլորովին այլ բան, ինչը ոչ ոք չէր սպասում։`,`Ավարտ՝ մեկ պարզ կադր, և դիտողի մոտ մնում է ${f}։`],
+   clip:[`Երգն սկսվում է լռությունից. ${hero.toLowerCase()} մենակ է, տրամադրությունը՝ ${s.toLowerCase()}։`,`Առաջին տան ժամանակ մենք հասկանում ենք՝ ինչ է նա կորցրել։`,
+       `Կրկներգում նա որոշում է կայացնում և սկսում է շարժվել՝ լույսը փոխվում է։`,`Վերջին ակորդ՝ նա այլևս նույնը չէ։ Մնում է ${f}։`],
+   other:[`Սկիզբ՝ ${s}։`,`Հետո ինչ-որ բան խախտում է սովորականը։`,`Գագաթնակետում ${hero.toLowerCase()} պետք է ընտրություն կատարի։`,`Ավարտ՝ ${f}։`]}[state.type]||[];
+  return T.map((p,i)=>`<p><b>${['Սկիզբ','Զարգացում','Շրջադարձ','Ավարտ'][i]}.</b> ${p}</p>`).join('');
+}
+
+/* ---------- Движок: узлы + откат ---------- */
+async function flow(id){
+  state={}; hist=[]; setStage(-1);
+  let cur='hello';
+  while(cur){
+    guard(id);
+    const snap={state:JSON.stringify(state), stage:curStage};
+    nodeAsked=false;
+    let nxt;
+    try{ nxt = await NODES[cur](id); }
+    catch(e){
+      if(e!==BACK) throw e;
+      guard(id);
+      const prev = hist.pop();
+      sys('↩ Վերադառնում ենք նախորդ հարցին');
+      if(prev){ state=JSON.parse(prev.snap.state); setStage(prev.snap.stage); cur=prev.node; }
+      else { state=JSON.parse(snap.state); setStage(snap.stage); }
+      continue;
+    }
+    if(nodeAsked) hist.push({node:cur, snap});
+    cur=nxt;
+  }
+  restart();
+}
+
+function restart(){
+  runId++; ownHandler=null; if('speechSynthesis' in window) speechSynthesis.cancel(); stopListen(); chat.innerHTML=''; inp.value=''; inp.disabled=true; sendBtn.disabled=true;
+  inp.placeholder='Ընտրեք պատասխանը ↑';
+  const id=runId; liveInit().then(ok=> ok ? liveFlow(id) : flow(id)).catch(e=>{ if(e==='stop') return; console.error(e);
+    if(live.on){ sys('Կենդանի ռեժիմը չմիացավ ('+(e&&e.message||e)+'). Միացնում եմ դեմո ռեժիմը։'); live.on=false; updateModeBadge(); flow(id).catch(()=>{}); } });
+}
+document.getElementById('logo').innerHTML=particleSVG(ICONS.orb,{density:1.3,dust:8,seed:4,links:true});
+renderStages(); restart();
+</script>
+</body>
+</html>
