@@ -125,6 +125,11 @@ footer{border-top:1px solid var(--line);background:var(--bg);padding:10px 12px c
 .send{width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:20px;cursor:pointer;flex:none}
 .send:disabled{background:#d9cfc5;cursor:default}
 .hint{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+.hint .hsum{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2d9ce;background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:12.5px;color:#5c5047;cursor:pointer}
+.hint .hsum .car{transition:transform .2s}
+.hint.open .hsum .car{transform:rotate(180deg)}
+.hint .hdet{display:none;margin-top:6px}
+.hint.open .hdet{display:block}
 .sheet-bg{position:fixed;inset:0;background:rgba(30,20,10,.35);display:none;z-index:20}
 .sheet{position:fixed;left:0;right:0;margin:0 auto;bottom:0;transform:translateY(110%);width:100%;max-width:560px;background:#fff;
   border-radius:22px 22px 0 0;padding:0 18px calc(22px + env(safe-area-inset-bottom));z-index:21;transition:transform .3s;
@@ -1304,11 +1309,24 @@ function imgLine(im){
     +(im.spent_usd!=null?` · ծախսված · потрачено ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money
     +(im.music&&im.music.enabled?`<br>🎵 Երգեր · песни: այսօր մնացել · сегодня осталось ${Math.max(0,im.music.dayLimit-im.music.day)} из ${im.music.dayLimit}`:'')+'<br>';
 }
+/* Строка с балансом прячется за плашкой: коротко — остатки, по нажатию — всё подробно. */
+function hintOpen(){ try{ return localStorage.getItem('viz_hint_open')==='1'; }catch(e){ return false; } }
+function toggleHint(){ const h=document.getElementById('hint'); const o=!h.classList.contains('open'); h.classList.toggle('open',o); try{ localStorage.setItem('viz_hint_open',o?'1':'0'); }catch(e){} }
+function hintSet(h, html){
+  if(!live.on){ h.classList.remove('open'); h.innerHTML=html; return; }
+  const b=live.bal, im=b&&b.images; const bits=[];
+  if(b && b.spent!=null) bits.push('🧠 $'+Math.max(0,b.budget-b.spent).toFixed(2));
+  if(im && im.enabled) bits.push('🎨 '+Math.max(0,im.dayLimit-im.day));
+  if(im && typeof im.budget_usd==='number') bits.push('💳 fal $'+Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2));
+  else if(im && typeof im.fal_balance==='number') bits.push('💳 fal $'+im.fal_balance.toFixed(2));
+  h.classList.toggle('open', hintOpen());
+  h.innerHTML=`<button type="button" class="hsum" onclick="toggleHint()">Մնացել · осталось: ${bits.join(' · ')||'…'} <span class="car">▾</span></button><div class="hdet">${html}</div>`;
+}
 function updateModeBadge(){
   const b=document.getElementById('modeBadge'); if(!b) return;
   b.textContent = live.on ? '⚙ Live' : '⚙ Դեմո';
   b.className = 'mode'+(live.on?' on':'');
-  const h=document.getElementById('hint'); if(h) h.innerHTML = live.on ? 'Կենդանի ռեժիմ'+balLine()+(live.tok?` · այս զրույցը՝ ≈ $${live.cost.toFixed(3)}`+(live.tier?(live.tier==='strong'?' · ✦ ուժեղ մոդել':' · ⚡ արագ մոդել'):''):'')+'։ Վիզուալիզատորը մտածում է ինքնուրույն։ '+(live.bal&&live.bal.images&&live.bal.images.enabled?imgLine(live.bal.images):'Նկարներ և տեսանյութեր դեռ չեն գեներացվում։')+' 📎՝ կցել ռեֆերենս' : 'Նախատիպ. պատասխանները նախապես պատրաստված են, գեներացիաներ չկան։ 📎՝ կցել լուսանկար կամ տեսանյութ · 🔇 Ձայն՝ ձայնային զրույց';
+  const h=document.getElementById('hint'); if(h) hintSet(h, live.on ? 'Կենդանի ռեժիմ'+balLine()+(live.tok?` · այս զրույցը՝ ≈ $${live.cost.toFixed(3)}`+(live.tier?(live.tier==='strong'?' · ✦ ուժեղ մոդել':' · ⚡ արագ մոդել'):''):'')+'։ Վիզուալիզատորը մտածում է ինքնուրույն։ '+(live.bal&&live.bal.images&&live.bal.images.enabled?imgLine(live.bal.images):'Նկարներ և տեսանյութեր դեռ չեն գեներացվում։')+' 📎՝ կցել ռեֆերենս' : 'Նախատիպ. պատասխանները նախապես պատրաստված են, գեներացիաներ չկան։ 📎՝ կցել լուսանկար կամ տեսանյութ · 🔇 Ձայն՝ ձայնային զրույց');
 }
 function openSettings(){
   document.getElementById('sheetBody').innerHTML=`<h3>⚙ Կարգավորումներ</h3>
