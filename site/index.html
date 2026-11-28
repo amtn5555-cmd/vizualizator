@@ -244,6 +244,14 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 #pvzOv .pvz-s,#pvzOv .pvz-b{border:1px solid #4a443f;background:#2a2724;color:#f3eee8;border-radius:999px;padding:7px 12px;font-size:13.5px;cursor:pointer}
 #pvzOv .pvz-s.on{background:#e2684a;border-color:#e2684a}
 #pvzOv .pvz-note{max-width:560px;font-size:13px;color:#bdb3a8;text-align:center;margin:12px 4px 0;line-height:1.4}
+#pvzOv .pvz-lbl{position:absolute;inset:0;pointer-events:none;overflow:hidden;line-height:1.2}
+#pvzOv .pvz-lbl span{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-size:11.5px;padding:2px 7px;border-radius:999px}
+#pvzOv .pvz-lbl .pv-h{background:#e2684a;color:#fff;font-weight:700;font-size:12.5px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#pvzOv .pvz-lbl .pv-o{background:rgba(255,255,255,.7);color:#3b332d;transform:translate(-50%,4px);font-size:10.5px}
+#pvzOv .pvz-lbl .pv-h{transform:translate(-50%,-100%) translateY(-8px)}
+#pvzOv .pvz-lbl .pv-h i{position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#e2684a;border-bottom:0}
+#pvzOv .pvz-map{position:absolute;top:8px;left:8px;width:96px;height:96px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+#pvzOv .pvz-b.on{border-color:#e2684a}
 #pvzOv .pvz-ok{margin-top:12px;border:0;background:#3f9d6b;color:#fff;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:600;cursor:pointer}
 #pvzOv .pvz-ok:disabled{opacity:.7}
 </style>
@@ -997,14 +1005,15 @@ function pvzTimeline(sc){
     const o={n:String(s.n), sec, text:String(s.text||''), marks:String(s.marks||''), cam, t0}; t0+=sec; return o; });
   const heroes=[...new Set((sc.points||[]).map(p=>p.hero))].map(h=>{
     const pts=(sc.points||[]).filter(p=>p.hero===h);
-    const hh=num(pts.find(p=>num(p.h)>0)?.h) || (big>=2.5?1.75:Math.max(.01,big*.04));
+    const insect=/ճանճ|մեղու|թիթեռ|մոծակ|բզեզ|մրջյուն|fly|bee|insect|butterfl|mosquito/i.test(String(h));
+    const hh=num(pts.find(p=>num(p.h)>0)?.h) || (insect?.015:(big>=2.5?1.75:Math.max(.01,big*.04)));
     return {name:h, pts, h:hh};
   });
   return {W,D,big,shots:sh,total:t0,heroes,objects:(sc.objects||[]).filter(o=>o)};
 }
 function pvzHeroAt(TL, hero, t){
   const pts=hero.pts; if(!pts.length) return null;
-  const P=p=>({x:Number(p.x)||0, y:Number(p.y)||0, face:Number(p.face)||0});
+  const P=p=>({x:Number(p.x)||0, y:Number(p.y)||0, z:Number(p.z)||0, face:Number(p.face)||0});
   const si=Math.max(0,TL.shots.findIndex(s=>t>=s.t0 && t<s.t0+s.sec)), s=TL.shots[si]||TL.shots[0];
   let seq=null, k=0;
   if(s && s.marks){ const ms=s.marks.split(/[^Ա-ևA-Za-z0-9]+/).filter(Boolean); const m=ms.map(x=>pts.find(p=>String(p.mark).trim()===x)).filter(Boolean); if(m.length){ seq=m; k=s.sec?(t-s.t0)/s.sec:0; } }
@@ -1014,58 +1023,132 @@ function pvzHeroAt(TL, hero, t){
   k=Math.max(0,Math.min(1,k)); const f=k*(seq.length-1), i=Math.min(seq.length-2,Math.floor(f)), u=f-i, a=seq[i], b=seq[i+1];
   const e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
   const dx=b.x-a.x, dy=b.y-a.y, moving=Math.hypot(dx,dy)>1e-3 && u>0.02 && u<0.98;
-  return {x:a.x+dx*e, y:a.y+dy*e, face: moving ? Math.atan2(dx,dy)*180/Math.PI : (u<.5?a.face:b.face), moving};
+  return {x:a.x+dx*e, y:a.y+dy*e, z:a.z+(b.z-a.z)*e, face: moving ? Math.atan2(dx,dy)*180/Math.PI : (u<.5?a.face:b.face), moving};
 }
 function pvzObjH(o, TL){
   const n=Number(o.h); if(n>0) return n;
   const L=String(o.label||'').toLowerCase(), w=Number(o.w)||.5, d=Number(o.d)||.5;
   if(TL.big>=2.5){ if(/պատ(?!ուհ)/.test(L)) return 2.7; if(/դուռ|դռ/.test(L)) return 2.1; if(/պատուհ/.test(L)) return 2.1; if(Math.min(w,d)<.3 && Math.max(w,d)>1.2) return 2.7; }
+  if(/ափսե|plate|սփռոց|անձեռոց/.test(L)) return Math.max(.01, Math.min(w,d)*.1);
   return Math.max(.02, Math.min(.9, Math.min(w,d)*.8));
 }
-function pvzFigure(T, h, tint){
-  const g=new T.Group(), m=new T.MeshStandardMaterial({color:tint, roughness:.85});
-  const cap=(r,l,x,y,z)=>{ const c=new T.Mesh(new T.CapsuleGeometry(r*h,l*h,4,10),m); c.position.set(x*h,y*h,z*h); g.add(c); return c; };
-  cap(.12,.22,0,.62,0).scale.z=.65;            // корпус (сплющен спереди-назад)
-  cap(.05,.36,-.06,.25,0); cap(.05,.36,.06,.25,0);   // ноги
-  cap(.04,.3,-.17,.6,0); cap(.04,.3,.17,.6,0);       // руки
-  const head=new T.Mesh(new T.SphereGeometry(.07*h,16,12),m); head.position.set(0,.92*h,0); g.add(head);
-  const nose=new T.Mesh(new T.BoxGeometry(.03*h,.03*h,.05*h),new T.MeshStandardMaterial({color:0x555555})); nose.position.set(0,.92*h,-.075*h); g.add(nose);
+/* Цвет предмета по названию — чтобы сцену можно было прочитать, а не только серые коробки */
+function pvzObjColor(label, i){
+  const L=String(label||'').toLowerCase();
+  const map=[[/պատուհ|window/,0xa9cbe8],[/պատ|wall/,0xe9e4dc],[/դուռ|դռ|door/,0xa67c52],[/սեղան|table|սեղանիկ|countertop|վահանակ/,0xc8a27a],[/մարմար|marble/,0xeeeeec],
+    [/ափսե|plate|բաժակ|cup|սպաս/,0xf7f7f5],[/ելակ|strawberr|խնձոր|apple|պտուղ|fruit|բալ/,0xd8453f],[/ծաղիկ|բույս|plant|flower|ծառ/,0x5fa35a],[/աթոռ|chair|բազկաթոռ/,0x9c7a5b],
+    [/բազմոց|sofa|մահճակալ|bed/,0x8c9bb5],[/պահարան|cabinet|դարակ|shelf|սառնարան|fridge/,0xd8cbb8],[/լամպ|lamp|ջահ/,0xf2d27a],[/ջուր|water|լվացարան|sink/,0x9fc9e0],[/հաց|bread|տորթ|cake/,0xd9a45b]];
+  for(const [re,c] of map) if(re.test(L)) return c;
+  return [0xc9b8a6,0xb8c4a6,0xa6b8c9,0xc9a6b8,0xc9c2a6][i%5];
+}
+function pvzHeroKind(hr){ const n=String(hr.name||'').toLowerCase();
+  if(hr.h<0.15 || /ճանճ|մեղու|թիթեռ|մոծակ|բզեզ|մրջյուն|fly|bee|insect|butterfl|mosquito|ant\b/.test(n)) return 'insect';
+  if(hr.h<0.9 || /կատու|շուն|cat|dog|նապաստակ|rabbit|աղվես|fox/.test(n)) return 'animal';
+  return 'human'; }
+function pvzFigure(T, h, tint, kind){
+  const g=new T.Group(), m=new T.MeshStandardMaterial({color:tint, roughness:.6});
+  const add=(geo,mat,x,y,z,sx,sy,sz)=>{ const o=new T.Mesh(geo,mat||m); o.position.set(x*h,y*h,z*h); if(sx) o.scale.set(sx,sy,sz); o.castShadow=true; g.add(o); return o; };
+  const dark=new T.MeshStandardMaterial({color:0x3a2a2a, roughness:.4});
+  if(kind==='insect'){   // насекомое: тело, голова с глазами, прозрачные крылья; h — длина тела
+    add(new T.SphereGeometry(.5*h,18,14),null,0,.45,.15,.75,.7,1.15);
+    add(new T.SphereGeometry(.3*h,16,12),null,0,.55,-.45);
+    const eye=new T.MeshStandardMaterial({color:0xb02020, roughness:.3});
+    add(new T.SphereGeometry(.16*h,12,10),eye,-.18,.65,-.6); add(new T.SphereGeometry(.16*h,12,10),eye,.18,.65,-.6);
+    const wm=new T.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:.55, side:T.DoubleSide});
+    const w1=add(new T.CircleGeometry(.5*h,20),wm,-.45,.85,.25,1.2,.55,1); w1.rotation.x=-Math.PI/2; w1.rotation.z=.5;
+    const w2=add(new T.CircleGeometry(.5*h,20),wm,.45,.85,.25,1.2,.55,1); w2.rotation.x=-Math.PI/2; w2.rotation.z=-.5;
+    for(const sx of [-1,1]) for(const z of [-.2,.1,.4]){ const l=add(new T.CylinderGeometry(.03*h,.03*h,.5*h,5),dark,sx*.4,.2,z); l.rotation.z=sx*.7; }
+    g.userData.wings=[w1,w2];
+    return g;
+  }
+  if(kind==='animal'){   // четвероногое: h — высота в холке
+    add(new T.CapsuleGeometry(.22*h,.6*h,4,10),null,0,.62,0).rotation.x=Math.PI/2;
+    add(new T.SphereGeometry(.2*h,14,12),null,0,.85,-.55);
+    add(new T.BoxGeometry(.06*h,.06*h,.08*h),dark,0,.82,-.75);
+    for(const x of [-.13,.13]) for(const z of [-.3,.3]) add(new T.CapsuleGeometry(.06*h,.35*h,4,8),null,x,.25,z);
+    add(new T.CapsuleGeometry(.04*h,.35*h,4,8),null,0,.75,.5).rotation.x=-1;
+    return g;
+  }
+  const cap=(r,l,x,y,z)=>add(new T.CapsuleGeometry(r*h,l*h,4,10),null,x,y,z);
+  cap(.12,.22,0,.62,0).scale.z=.65;
+  cap(.05,.36,-.06,.25,0); cap(.05,.36,.06,.25,0);
+  cap(.04,.3,-.17,.6,0); cap(.04,.3,.17,.6,0);
+  add(new T.SphereGeometry(.07*h,16,12),null,0,.92,0);
+  add(new T.BoxGeometry(.03*h,.03*h,.05*h),dark,0,.92,-.075);
   return g;
 }
 async function pvzBuild(sc, canvas, aspect){
   const T=await loadThree(), TL=pvzTimeline(sc);
   const r=new T.WebGLRenderer({canvas, antialias:true, preserveDrawingBuffer:true});
-  r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
-  const scene=new T.Scene(); scene.background=new T.Color(0xdfe2e6);
-  scene.add(new T.HemisphereLight(0xffffff,0x8a8f99,1.6)); const sun=new T.DirectionalLight(0xffffff,1.4); sun.position.set(TL.W*.3, TL.big*2, TL.D*.8); scene.add(sun);
+  r.setPixelRatio(Math.min(2,window.devicePixelRatio||1)); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap;
+  const scene=new T.Scene(); scene.background=new T.Color(0xe6e9ee);
+  scene.add(new T.HemisphereLight(0xffffff,0x9a9fa8,1.3));
+  const sun=new T.DirectionalLight(0xffffff,1.8); sun.position.set(TL.W*.2-TL.big*.6, TL.big*1.6, -TL.D*.2+TL.big*.9); sun.target.position.set(TL.W/2,0,-TL.D/2);
+  sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); const sh=sun.shadow.camera; sh.left=-TL.big; sh.right=TL.big; sh.top=TL.big; sh.bottom=-TL.big; sh.near=TL.big*.05; sh.far=TL.big*5; sun.shadow.bias=-0.0005;
+  scene.add(sun); scene.add(sun.target);
   const X=x=>Number(x)||0, Z=y=>-(Number(y)||0);
-  const floor=new T.Mesh(new T.PlaneGeometry(TL.W,TL.D), new T.MeshStandardMaterial({color:0xc9ccd2, roughness:1})); floor.rotation.x=-Math.PI/2; floor.position.set(TL.W/2,0,-TL.D/2); scene.add(floor);
+  const floor=new T.Mesh(new T.PlaneGeometry(TL.W,TL.D), new T.MeshStandardMaterial({color:0xd3d6db, roughness:1})); floor.rotation.x=-Math.PI/2; floor.position.set(TL.W/2,0,-TL.D/2); floor.receiveShadow=true; scene.add(floor);
   const step=TL.big>=2.5?1:(TL.big>=.5?.1:.01), cells=Math.ceil(Math.max(TL.W,TL.D)/step);
-  const grid=new T.GridHelper(cells*step, cells, 0xa9aeb6, 0xb9bec6); grid.position.set(cells*step/2,.001,-cells*step/2); scene.add(grid);
-  const objM=new T.MeshStandardMaterial({color:0xb5b0a8, roughness:.9});
-  for(const o of TL.objects){ const h=pvzObjH(o,TL), w=Math.max(.01,Number(o.w)||.3), d=Math.max(.01,Number(o.d)||.3);
-    const b=new T.Mesh(new T.BoxGeometry(w,h,d),objM); b.position.set(X(o.x),h/2,Z(o.y)); scene.add(b);
-    const ed=new T.LineSegments(new T.EdgesGeometry(b.geometry), new T.LineBasicMaterial({color:0x8d877e})); ed.position.copy(b.position); scene.add(ed); }
-  const tints=[0x9b9b9b,0x8a93a3,0x9aa38a,0xa38a9a];
-  const figs=TL.heroes.map((hr,i)=>{ const f=pvzFigure(T,hr.h,tints[i%tints.length]); scene.add(f); return f; });
-  const cam=new T.PerspectiveCamera(50, aspect, Math.max(.001,TL.big/2000), TL.big*50);
-  function setTime(t, showFigs){
+  const grid=new T.GridHelper(cells*step, cells, 0xb0b5bd, 0xc3c8cf); grid.position.set(cells*step/2,.0005*TL.big,-cells*step/2); scene.add(grid);
+  const objs=TL.objects.map((o,i)=>{ const h=pvzObjH(o,TL), w=Math.max(.005,Number(o.w)||.3), d=Math.max(.005,Number(o.d)||.3), col=pvzObjColor(o.label,i);
+    const isWin=/պատուհ|window/i.test(String(o.label||''));
+    const round=/ափսե|plate|բաժակ|cup|ծաղկաման|կաթսա/i.test(String(o.label||'')), fruit=/ելակ|խնձոր|պտուղ|բալ|strawberr|apple|fruit/i.test(String(o.label||''));
+    const geo= fruit ? new T.SphereGeometry(Math.min(w,d)/2,20,16).scale(1,h/Math.min(w,d),1) : round ? new T.CylinderGeometry(Math.min(w,d)/2*(/ելակ|խնձոր|պտուղ/i.test(o.label)?.85:1), Math.min(w,d)/2*(/ափսե|plate/i.test(o.label)?.75:1), h, 28) : new T.BoxGeometry(w,h,d);
+    const mat=new T.MeshStandardMaterial({color:col, roughness:.75, transparent:isWin, opacity:isWin?.5:1});
+    const b=new T.Mesh(geo,mat); b.position.set(X(o.x),h/2,Z(o.y)); b.castShadow=!isWin; b.receiveShadow=true; scene.add(b);
+    const ed=new T.LineSegments(new T.EdgesGeometry(geo,30), new T.LineBasicMaterial({color:0x7d776e, transparent:true, opacity:.6})); ed.position.copy(b.position); scene.add(ed);
+    return {o,h,w,d}; });
+  // на чём стоит герой: верх предмета под точкой (стол, тарелка), кроме стен и высоких шкафов
+  const baseAt=(x,y,hh)=>{ let b=0; for(const q of objs){ if(q.h>Math.max(1.3,hh*3) && TL.big>=2.5) continue; if(Math.abs(x-X(q.o.x))<=q.w/2 && Math.abs(y-(Number(q.o.y)||0))<=q.d/2) b=Math.max(b,q.h); } return b; };
+  const tints=[0xe07a4f,0x4f86e0,0x4fb07a,0xb05fc0];
+  const figs=TL.heroes.map((hr,i)=>{ hr.kind=pvzHeroKind(hr); hr.boost=(hr.kind!=='human' && hr.h<TL.big*.025)?TL.big*.025/hr.h:1; const f=pvzFigure(T,hr.h,tints[i%tints.length],hr.kind); scene.add(f); return f; });
+  const cam=new T.PerspectiveCamera(50, aspect, Math.max(.0005,TL.big/4000), TL.big*50);
+  const now={heroes:[], cam:null, si:0};
+  function setTime(t, showFigs, big){
     t=Math.max(0,Math.min(TL.total-1e-3,t));
-    TL.heroes.forEach((hr,i)=>{ const p=pvzHeroAt(TL,hr,t); const f=figs[i]; f.visible=!!p && showFigs; if(p){ f.position.set(X(p.x),0,Z(p.y)); f.rotation.y=-p.face*Math.PI/180; } });
+    now.heroes=TL.heroes.map((hr,i)=>{ const p=pvzHeroAt(TL,hr,t); const f=figs[i]; f.visible=!!p && showFigs; if(!p) return null;
+      const k=big?hr.boost:1, eh=hr.h*k; f.scale.setScalar(k);
+      const base=baseAt(p.x,p.y,hr.h)+(Number(p.z)||0)+(hr.kind==='insect'&&p.moving?eh*3:0);
+      f.position.set(X(p.x),base,Z(p.y)); f.rotation.y=-p.face*Math.PI/180;
+      if(f.userData.wings){ const a=p.moving?Math.sin(t*90)*.6:0; f.userData.wings[0].rotation.y=a; f.userData.wings[1].rotation.y=-a; }
+      return {x:p.x, y:p.y, base, h:eh, name:hr.name, face:p.face, color:tints[i%tints.length]}; });
     const si=Math.max(0,TL.shots.findIndex(s=>t>=s.t0 && t<s.t0+s.sec)), s=TL.shots[si];
     const c=s.cam, u=Math.max(0,Math.min(1,(t-s.t0)/s.sec)), e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
     const tx=isFinite(Number(c.to_x))?Number(c.to_x):Number(c.x), ty=isFinite(Number(c.to_y))?Number(c.to_y):Number(c.y);
     const cx=X(c.x)+(X(tx)-X(c.x))*e, cz=Z(c.y)+(Z(ty)-Z(c.y))*e;
-    const h0=(TL.heroes[0]&&TL.heroes[0].h)||1.7, cy=Number(c.z)>0?Number(c.z):h0*.85;
-    const hf=Math.max(10,Math.min(120,Number(c.fov)||50))*Math.PI/180;
+    const hp=now.heroes[0], h0=(hp&&hp.h)||(TL.heroes[0]&&TL.heroes[0].h)||1.7;
+    const aimY = hp ? hp.base+hp.h*(TL.heroes[0].kind==='human'?.6:.5) : h0*.6;
+    const cy=Number(c.z)>0?Number(c.z):(hp?hp.base:0)+h0*(TL.heroes[0]&&TL.heroes[0].kind==='human'?.85:2.5);
+    const hf=Math.max(5,Math.min(120,Number(c.fov)||50))*Math.PI/180;
     cam.fov=2*Math.atan(Math.tan(hf/2)/aspect)*180/Math.PI; cam.aspect=aspect; cam.updateProjectionMatrix();
     const a=(Number(c.dir)||0)*Math.PI/180, dx=Math.sin(a), dz=-Math.cos(a);
-    let dist=h0*2; const hp=TL.heroes[0]&&pvzHeroAt(TL,TL.heroes[0],t); if(hp) dist=Math.max(h0*.3, Math.hypot(X(hp.x)-cx, Z(hp.y)-cz));
-    cam.position.set(cx,cy,cz); cam.lookAt(cx+dx*dist, h0*.6, cz+dz*dist);
+    let dist=h0*2; if(hp) dist=Math.max(h0*.3, Math.hypot(X(hp.x)-cx, Z(hp.y)-cz));
+    cam.position.set(cx,cy,cz);
+    if(hp && TL.heroes[0].kind!=='human') cam.lookAt(X(hp.x), aimY, Z(hp.y));   // маленький герой: камера держит его в кадре, как оператор
+    else cam.lookAt(cx+dx*dist, aimY, cz+dz*dist);
     r.render(scene,cam);
+    now.cam={x:cx, y:-cz, dir:Number(c.dir)||0, fov:Number(c.fov)||50, n:s.cam.n}; now.si=si;
     return {si, s, local:t-s.t0};
   }
-  return {TL, r, setTime, resize:(w,h)=>{ r.setSize(w,h,false); }};
+  // подписи поверх кадра (в сохранённые кадры не попадают) и мини-карта сверху
+  function overlay(lbl, map, showObj, showFigs){
+    const W=canvas.clientWidth, H=canvas.clientHeight, v=new T.Vector3(), out=[];
+    const put=(x,y,z,html,cls)=>{ v.set(x,y,z).project(cam); if(v.z>1||v.z<-1||Math.abs(v.x)>1.05||Math.abs(v.y)>1.05) return; out.push(`<span class="${cls}" style="left:${((v.x+1)/2*W).toFixed(1)}px;top:${((1-v.y)/2*H).toFixed(1)}px">${html}</span>`); };
+    if(showFigs) now.heroes.forEach(p=>{ if(p) put(X(p.x), p.base+p.h*1.6, Z(p.y), `${esc(String(p.name))}<i></i>`, 'pv-h'); });
+    if(showObj) objs.forEach(q=>put(X(q.o.x), 0, Z(q.o.y)+q.d/2, esc(String(q.o.label||'')), 'pv-o'));
+    lbl.innerHTML=out.join('');
+    if(!map) return; const g=map.getContext('2d'), M=map.width, pad=8, k=Math.min((M-2*pad)/TL.W,(M-2*pad)/TL.D), ox=(M-TL.W*k)/2, oy=(M-TL.D*k)/2;
+    const P=(x,y)=>[ox+x*k, oy+(TL.D-y)*k];
+    g.clearRect(0,0,M,M); g.fillStyle='rgba(255,253,249,.92)'; g.fillRect(0,0,M,M); g.strokeStyle='#bfb2a3'; g.lineWidth=2; g.strokeRect(ox,oy,TL.W*k,TL.D*k);
+    objs.forEach(q=>{ const [a,b]=P(Number(q.o.x)-q.w/2, Number(q.o.y)+q.d/2); g.fillStyle='#'+pvzObjColor(q.o.label,0).toString(16).padStart(6,'0'); g.globalAlpha=.8; g.fillRect(a,b,Math.max(2,q.w*k),Math.max(2,q.d*k)); g.globalAlpha=1; });
+    TL.heroes.forEach((hr,i)=>{ g.strokeStyle='#'+tints[i%4].toString(16); g.setLineDash([5,4]); g.lineWidth=2; g.beginPath(); hr.pts.forEach((p,j)=>{ const [a,b]=P(Number(p.x)||0,Number(p.y)||0); j?g.lineTo(a,b):g.moveTo(a,b); }); g.stroke(); g.setLineDash([]); });
+    if(now.cam){ const [a,b]=P(now.cam.x,now.cam.y), an=now.cam.dir*Math.PI/180, f=Math.max(5,Math.min(120,now.cam.fov))*Math.PI/360, L=M*.45;
+      g.fillStyle='rgba(75,85,201,.22)'; g.strokeStyle='#4b55c9'; g.lineWidth=1.5; g.beginPath(); g.moveTo(a,b); g.lineTo(a+L*Math.sin(an-f), b-L*Math.cos(an-f)); g.lineTo(a+L*Math.sin(an+f), b-L*Math.cos(an+f)); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle='#4b55c9'; g.beginPath(); g.arc(a,b,9,0,7); g.fill(); g.fillStyle='#fff'; g.font='bold 11px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(now.cam.n).slice(0,3),a,b+.5); }
+    now.heroes.forEach(p=>{ if(!p) return; const [a,b]=P(p.x,p.y); g.fillStyle='#'+p.color.toString(16); g.beginPath(); g.arc(a,b,7,0,7); g.fill(); g.strokeStyle='#fff'; g.lineWidth=2; g.stroke();
+      const an=p.face*Math.PI/180; g.strokeStyle='#'+p.color.toString(16); g.lineWidth=2.5; g.beginPath(); g.moveTo(a,b); g.lineTo(a+13*Math.sin(an), b-13*Math.cos(an)); g.stroke(); });
+  }
+  return {TL, r, setTime, overlay, resize:(w,h)=>{ r.setSize(w,h,false); }};
 }
 function pvzClose(){ if(PVZ){ PVZ.stop=true; try{ PVZ.view.r.dispose(); }catch(e){} } PVZ=null; const o=document.getElementById('pvzOv'); if(o) o.remove(); }
 async function openPreviz(){
@@ -1075,19 +1158,21 @@ async function openPreviz(){
   const fmt=live.format||'9:16', aspect=fmt==='16:9'?16/9:9/16;
   const ov=document.createElement('div'); ov.id='pvzOv';
   ov.innerHTML=`<div class="pvz-bar"><b>🎬 Պրևիզ · ${esc(got.a.subject)}</b><button class="pvz-x" onclick="pvzClose()" aria-label="Փակել">✕</button></div>
-   <div class="pvz-stage"><canvas id="pvzCv"></canvas><div class="pvz-hud" id="pvzHud"></div></div>
+   <div class="pvz-stage"><canvas id="pvzCv"></canvas><div class="pvz-lbl" id="pvzLbl"></div><canvas class="pvz-map" id="pvzMap" width="240" height="240"></canvas><div class="pvz-hud" id="pvzHud"></div></div>
    <div class="pvz-row" id="pvzShots"></div>
-   <div class="pvz-row"><button class="pvz-b" id="pvzPlay">▶️ Դիտել ամբողջը</button><button class="pvz-b" id="pvzFig">👤 Ֆիգուրներով</button><button class="pvz-b" id="pvzRec">⬇️ Ներբեռնել տեսանյութը</button></div>
-   <div class="pvz-note" id="pvzNote">Մոխրագույն ֆիգուրները ցույց են տալիս, թե որտեղ է հերոսը և ուր է նայում։ Տեսախցիկները՝ ըստ հաստատված միզանսցենի։ Ինչ-որ բան այն չէ՞․ փակեք և գրեք ուղղումը՝ կուղղեմ սխեման, և պրևիզը կվերակառուցվի։</div>
+   <div class="pvz-row"><button class="pvz-b" id="pvzPlay">▶️ Դիտել ամբողջը</button><button class="pvz-b" id="pvzFig">👤 Ֆիգուրներով</button><button class="pvz-b on" id="pvzTag">🏷 Անուններ</button><button class="pvz-b on" id="pvzMapB">🗺 Քարտեզ</button><button class="pvz-b" id="pvzRec">⬇️ Ներբեռնել տեսանյութը</button></div>
+   <div class="pvz-note" id="pvzNote">Գունավոր ֆիգուրները ցույց են տալիս, թե որտեղ է հերոսը և ուր է նայում (փոքր հերոսը մեծացված է, որ երևա)։ Վերևի քարտեզում՝ տեսախցիկը և հերոսի ճանապարհը։ Տեսախցիկները՝ ըստ հաստատված միզանսցենի։ Ինչ-որ բան այն չէ՞․ փակեք և գրեք ուղղումը՝ կուղղեմ սխեման, և պրևիզը կվերակառուցվի։</div>
    <button class="pvz-ok" id="pvzOk">✅ Հաստատել պրևիզը</button>`;
   document.body.appendChild(ov);
   const cv=document.getElementById('pvzCv'), hud=document.getElementById('pvzHud');
   const fit=()=>{ const mw=Math.min(ov.clientWidth-24, 720), mh=Math.max(220, window.innerHeight*.58); let w=mw, h=w/aspect; if(h>mh){ h=mh; w=h*aspect; } cv.style.width=w+'px'; cv.style.height=h+'px'; return [w,h]; };
   let view; try{ view=await pvzBuild(got.sc, cv, aspect); }catch(e){ hud.textContent='⚠️ 3D-ն չբացվեց այս սարքում ('+(e&&e.message||e)+')'; return; }
-  const st={view, t:0, play:false, figs:true, stop:false, only:-1}; PVZ=st;
+  const st={view, t:0, play:false, figs:true, stop:false, only:-1, tags:true, map:true, big:true}; PVZ=st;
+  if(view.TL.heroes.some(h=>h.boost>1)){ const bb=document.createElement('button'); bb.className='pvz-b on'; bb.textContent='🔍 Հերոսը մեծացված'; bb.onclick=()=>{ st.big=!st.big; bb.classList.toggle('on',st.big); bb.textContent=st.big?'🔍 Հերոսը մեծացված':'📏 Իրական չափ'; draw(); }; document.getElementById('pvzTag').before(bb); }
   const [w,h]=fit(); view.resize(w,h);
   const TL=view.TL, fmtT=x=>(Math.round(x*10)/10).toFixed(1);
-  const draw=()=>{ const r=view.setTime(st.t, st.figs); hud.innerHTML=`<b>Պլան ${esc(r.s.n)}</b> · ${fmtT(r.local)} / ${r.s.sec} վ${r.s.text?`<br>${esc(r.s.text)}`:''}`;
+  const lblEl=document.getElementById('pvzLbl'), mapEl=document.getElementById('pvzMap');
+  const draw=()=>{ const r=view.setTime(st.t, st.figs, st.big); view.overlay(lblEl, st.map?mapEl:null, st.tags, st.figs); mapEl.style.display=st.map?'':'none'; hud.innerHTML=`<b>Պլան ${esc(r.s.n)}</b> · ${fmtT(r.local)} / ${r.s.sec} վ${r.s.text?`<br>${esc(r.s.text)}`:''}`;
     document.querySelectorAll('#pvzShots .pvz-s').forEach((b,i)=>b.classList.toggle('on',i===r.si)); return r; };
   document.getElementById('pvzShots').innerHTML=TL.shots.map((s,i)=>`<button class="pvz-s" data-i="${i}">${esc(s.n)} · ${s.sec} վ</button>`).join('');
   document.querySelectorAll('#pvzShots .pvz-s').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i; st.t=TL.shots[i].t0; st.only=i; st.play=true; loop(); });
@@ -1098,6 +1183,8 @@ async function openPreviz(){
       draw(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
   document.getElementById('pvzPlay').onclick=()=>{ st.t=0; st.only=-1; st.play=true; loop(); };
   document.getElementById('pvzFig').onclick=(e)=>{ st.figs=!st.figs; e.target.textContent=st.figs?'👤 Ֆիգուրներով':'⬜ Մաքուր (առանց ֆիգուրների)'; draw(); };
+  document.getElementById('pvzTag').onclick=(e)=>{ st.tags=!st.tags; e.target.classList.toggle('on',st.tags); draw(); };
+  document.getElementById('pvzMapB').onclick=(e)=>{ st.map=!st.map; e.target.classList.toggle('on',st.map); draw(); };
   document.getElementById('pvzRec').onclick=(e)=>pvzRecord(st, e.target, draw, loop);
   document.getElementById('pvzOk').onclick=(e)=>pvzApprove(st, e.target, draw);
   window.addEventListener('resize', ()=>{ if(PVZ===st){ const [a,b]=fit(); view.resize(a,b); draw(); } });
