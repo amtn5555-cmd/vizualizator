@@ -121,6 +121,7 @@ Pictures in Visualizer (fill image_job; kind "none" otherwise):
 - uses: the approved references this picture needs, as "kind:subject" strings from the approved list (look uses ["face:X"]; sheet uses ["look:X","face:X"]; keyframe uses the place plate and the hero's sheet/look and face). Never use a picture that is not approved.
 - prompt: in English, pure visual description, no names, no aspect ratios, no text in the image. For face: the full detailed face spec in this order: who the person is (ethnicity or nationality, e.g. "an Armenian woman", exact age, gender), framing, build, skin (exact skin tone), face structure, eyes (colour), brows, nose, lips, hair (colour and texture), marks, baseline wardrobe, pose and expression. For look: "the same person as the attached face reference", what each reference governs, the outfit head to toe, a relaxed standing pose, full figure and shoes inside the frame. For sheet: the three panels exactly as described in SHEET above (left headless front with grey space above the empty neckline, centre full back with head, right straight-on face close-up looking into the camera), thin white lines between panels, the same figure and outfit identical, no text or labels. For prop: the object alone, centred. For location: the empty place, the light for its time of day, realistic proportions, no people. For keyframe: the hero in the place at the right size, where they stand and face, what they do; the place comes from the plate reference, the face from the face reference, clothes and proportions from the sheet/look.
 - Appearance is never left to the image model (some models default to East Asian faces, others to European ones). Every face prompt opens with the person's ethnicity or nationality, exact age and gender, and states skin tone, eye colour and hair colour explicitly. Any other person who appears in a keyframe is described the same way. If the approved hero text does not say this, ask the user first (one short question with options, e.g. Armenian / other) and add it to the hero's text spec before proposing the face picture; never guess silently.
+- User photos as a face: when the user attaches a photo of a real person and wants that face for a hero (their own face, a relative, a friend, an actor who agreed), the app saves it and lists it in the approved references as "photo:<name>". Use it, do not refuse and do not insist on a text description instead: propose a "face" picture with uses ["photo:<name>"] and a prompt that opens with "The same person as in the attached photo: keep the exact face identity, features, proportions, skin tone, eye colour and hair from the photo." and then describes the clean face plate (framing, baseline wardrobe, neutral expression). This can be proposed as soon as the user asks; the text spec can be short. Then continue the normal order (approve face → look → sheet). Only if the photo clearly shows a famous person (celebrity, politician, public figure) say kindly that you cannot use a real famous face and offer an invented face that is similar in type.
 - The app adds the flat grey studio block to face, look, sheet and prop prompts itself; do not write lighting or background instructions for them.
 - After a picture: when a message says the user approved it, that reference is locked; move to the next step of the order. When the user asks for changes, put all remarks into a new prompt for a clean new generation.
 
@@ -249,6 +250,18 @@ async function handle(request, env) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'bad_json' }, 400, headers); }
 
+    // Фото пользователя как образец (например, своё лицо): сохраняем у себя и отдаём постоянную ссылку /file/<id>.
+    if (new URL(request.url).pathname === '/upload') {
+      if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);
+      const ct = String(body.ct || '');
+      if (!/^image\/(jpeg|png|webp)$/.test(ct) || typeof body.data !== 'string') return json({ error: 'bad_upload' }, 400, headers);
+      let bin;
+      try { bin = Uint8Array.from(atob(body.data), c => c.charCodeAt(0)); } catch { return json({ error: 'bad_upload' }, 400, headers); }
+      if (bin.length > 6 * 1024 * 1024) return json({ error: 'too_big' }, 413, headers);
+      const id = 'u' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+      await env.SPEND.put('file_' + id, bin.buffer, { metadata: { ct } });
+      return json({ id, url: new URL(request.url).origin + '/file/' + id }, 200, headers);
+    }
     // Проект в облаке: чтобы продолжить на другом устройстве по ссылке.
     if (new URL(request.url).pathname === '/project') {
       if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);

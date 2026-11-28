@@ -627,8 +627,8 @@ function delProject(id){
   if(id===curProj()){ try{ localStorage.removeItem(CUR_KEY); }catch(e){} if(l.length) localStorage.setItem(CUR_KEY,l[0].id); closeSheet(); restart(); }
   else openProjects();
 }
-const KIND_HY={face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
-const ROLE_HY={face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
+const KIND_HY={photo:'Լուսանկար',face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
+const ROLE_HY={photo:'դեմքը (լուսանկարից)',face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
 const KIND_FMT={face:'3:4',look:'2:3',sheet:'16:9',prop:'1:1'};
 /* Утверждённый сценарий: оформленный вид в панели и поверх приложения (без нового окна — телефоны его блокируют). */
 function scriptBody(){
@@ -669,7 +669,7 @@ function stageRecord(i){
   const n=live.notes&&live.notes[i+1];
   if(n&&n.text) h+=`<div class="rec"><b>✅ ${esc(n.title||'Հաստատված է')}</b><div>${md(n.text)}</div></div>`;
   if(i===0 && live.lastStory) h+=`<div class="rec"><b>📖 Պատմություն · ${live.turns.some(t=>t&&t.story_status==='approved')?'հաստատված ✅':'սևագիր'}</b><div class="scr scr-mini">${scriptBody()}</div><button type="button" class="scr-btn" onclick="openScript()">📄 Բացել ամբողջ սցենարը · открыть весь сценарий (PDF / печать)</button></div>`;
-  const kinds = i===1?['face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
+  const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
   return h;
@@ -690,6 +690,23 @@ async function liveCall(){
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
   return { content: d.content, parsed: d.parsed };
+}
+/* Фото пользователя сохраняем на сервере, чтобы генератор мог взять его образцом (например, своё лицо). */
+async function uploadPhotos(files){
+  const out=[]; const base=liveServer().replace(/\/$/,''); if(!base) return out;
+  for(const f of files){
+    if(!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size>6*1024*1024) continue;
+    try{
+      const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+      const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:f.type,data:b64})});
+      const d=await r.json(); if(!r.ok||!d.url) continue;
+      const n=(live.assets||[]).filter(a=>a.kind==='photo').length+1, subject='Լուսանկար '+n;
+      live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, t:Date.now()});
+      out.push('photo:'+subject);
+    }catch(e){}
+  }
+  if(out.length) liveSave();
+  return out;
 }
 async function fileBlocks(files){
   const blocks=[];
@@ -860,7 +877,8 @@ async function liveFlow(id){
       }
     }
     if(r.label.startsWith('📎') && pendingFiles){
-      userContent = (await fileBlocks(pendingFiles)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'}]);
+      const saved = await uploadPhotos(pendingFiles);
+      userContent = (await fileBlocks(pendingFiles)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'+(saved.length?' (Հավելվածը պահպանեց այն որպես նմուշ՝ '+saved.join(', ')+'։ Կարելի է օգտագործել նկարելիս, օրինակ՝ դեմքի համար։)':'')}]);
       pendingFiles=null;
     } else userContent = r.label;
   }
@@ -892,7 +910,7 @@ function jobPlan(job){
   let need=(job.uses||[]).slice();
   if(job.kind==='look') need=['face:'+subj];
   if(job.kind==='sheet') need=['look:'+subj,'face:'+subj];
-  if(job.kind==='face') need=[];
+  if(job.kind==='face') need=need.filter(u=>u.startsWith('photo:'));   // лицо по фото пользователя
   const refs=[];
   for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a)) refs.push(a); }
   if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։ · Для опорного кадра сначала нужна утверждённая локация.'};
