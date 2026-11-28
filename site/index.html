@@ -695,10 +695,10 @@ async function liveCall(){
 async function uploadPhotos(files){
   const out=[]; const base=liveServer().replace(/\/$/,''); if(!base) return out;
   for(const f of files){
-    if(!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size>6*1024*1024) continue;
+    if(!f.type.startsWith('image/')) continue;
     try{
-      const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
-      const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:f.type,data:b64})});
+      const b64 = await photoJpeg(f);
+      const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:b64})});
       const d=await r.json(); if(!r.ok||!d.url) continue;
       const n=(live.assets||[]).filter(a=>a.kind==='photo').length+1, subject='Լուսանկար '+n;
       live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, t:Date.now()});
@@ -706,7 +706,19 @@ async function uploadPhotos(files){
     }catch(e){}
   }
   if(out.length) liveSave();
+  else if(files.some(f=>f.type.startsWith('image/'))) sys('⚠️ Լուսանկարը չպահպանվեց որպես նմուշ։ Փորձեք կցել նորից (JPG կամ PNG)։ · Фото не сохранилось как образец, прикрепите ещё раз (JPG или PNG).');
   return out;
+}
+// Уменьшаем фото до 1600 px и перекодируем в JPEG: большие снимки с телефона иначе не проходят.
+function photoJpeg(f){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(f), im=new Image();
+    im.onload=()=>{ const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)); const c=document.createElement('canvas');
+      c.width=Math.round(im.naturalWidth*k); c.height=Math.round(im.naturalHeight*k); c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg',0.9).split(',')[1]); };
+    im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error('decode')); };
+    im.src=u;
+  });
 }
 async function fileBlocks(files){
   const blocks=[];
@@ -910,7 +922,16 @@ function jobPlan(job){
   let need=(job.uses||[]).slice();
   if(job.kind==='look') need=['face:'+subj];
   if(job.kind==='sheet') need=['look:'+subj,'face:'+subj];
-  if(job.kind==='face') need=need.filter(u=>u.startsWith('photo:'));   // лицо по фото пользователя
+  if(job.kind==='face'){
+    need=need.filter(u=>u.startsWith('photo:'));   // лицо по фото пользователя
+    const wantsPhoto = /attached photo|from the photo|reference photo|լուսանկար/i.test(job.prompt||'');
+    const photos=(live.assets||[]).filter(a=>a.approved&&a.kind==='photo');
+    const resolved = need.some(u=>photos.some(a=>'photo:'+a.subject===u));
+    if((wantsPhoto || need.length) && !resolved){
+      if(photos.length) need=['photo:'+photos[photos.length-1].subject];
+      else return {missing:'Լուսանկարը դեռ կցված չէ որպես նմուշ։ Սեղմեք 📎 և կցեք դեմքի լուսանկարը, հետո կնկարեմ դրանից։ · Фото ещё не прикреплено как образец: нажмите 📎 и прикрепите фото лица, потом нарисую по нему.'};
+    }
+  }
   const refs=[];
   for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a)) refs.push(a); }
   if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։ · Для опорного кадра сначала нужна утверждённая локация.'};
@@ -933,10 +954,13 @@ function exampleBlock(kind){
     <div class="cap">Օրինակ, թե ինչպես կլինի · пример, как это будет выглядеть</div></div>`;
 }
 function planCard(plan){
+  const ph=plan.refs.find(a=>a.kind==='photo');
+  const photoBlock = ph ? `<div class="rec" style="margin:6px 0 10px;background:#fff4ef;border-color:#f3c9b8"><b>🧑 Այս դեմքը կօգտագործվի · это лицо будет взято за образец</b>
+    <img class="ex-img" src="${esc(ph.url)}" alt=""><div class="cap">${esc(ph.subject)}</div></div>` : '';
   const th=plan.refs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(ROLE_HY[a.kind]||'')} ← ${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('');
   return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու · что нарисую</span>
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
-    ${exampleBlock(plan.kind)}
+    ${photoBlock}${exampleBlock(plan.kind)}
     <p class="cap">Ձևաչափ ${esc(plan.aspect)}${plan.refs.length?' · նմուշներով':''}</p>
     <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
