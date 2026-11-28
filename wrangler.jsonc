@@ -9,7 +9,8 @@
   "keep_vars": true,
   "ai": { "binding": "AI" },
   // Лимиты картинок на время тестов (Ашот, 28.11): 100 в день, 1000 всего.
-  "vars": { "IMAGE_DAILY_LIMIT": "100", "IMAGE_TOTAL_LIMIT": "1000" },
+  // IMAGE_BUDGET_USD — сколько положено на fal; IMAGE_SPENT_SYNC — реальный расход из кабинета fal на момент сверки.
+  "vars": { "IMAGE_DAILY_LIMIT": "100", "IMAGE_TOTAL_LIMIT": "1000", "IMAGE_BUDGET_USD": "20", "IMAGE_SPENT_SYNC": "0.97@2026-11-28" },
   "kv_namespaces": [
     // id подставляет GitHub Action по имени неймспейса viz-spend
     { "binding": "SPEND", "id": "__SPEND_KV_ID__" }

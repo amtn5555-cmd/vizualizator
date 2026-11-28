@@ -1183,7 +1183,7 @@ function imgLine(im){
   const left=Math.max(0,im.dayLimit-im.day), leftAll=Math.max(0,im.totalLimit-im.total);
   let money='';
   if(typeof im.fal_balance==='number') money=` · 💳 fal-ի հաշվին · на счёте fal: <b>$${im.fal_balance.toFixed(2)}</b>`;
-  else if(typeof im.budget_usd==='number') money=` · 💳 մնացել · осталось <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> из $${im.budget_usd.toFixed(0)}`;
+  else if(typeof im.budget_usd==='number') money=` · 💳 fal-ի հաշվին մնացել · на счёте fal осталось ≈ <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> из $${im.budget_usd.toFixed(0)}`;
   return `<br>🎨 Նկարներ · картинки: <b>այսօր մնացել · сегодня осталось ${left}</b> из ${im.dayLimit} · ընդամենը մնացել · всего осталось ${leftAll} из ${im.totalLimit}`
     +(im.spent_usd!=null?` · ծախսված · потрачено ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money+'<br>';
 }

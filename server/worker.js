@@ -513,6 +513,11 @@ async function falBalance(env) {
 async function imageCounts(env) {
   const day = env.SPEND ? parseInt(await env.SPEND.get(dayKey()) || '0', 10) : 0;
   const total = env.SPEND ? parseInt(await env.SPEND.get('img_total') || '0', 10) : 0;
+  // Сверка с реальным расходом из кабинета fal: IMAGE_SPENT_SYNC = "сумма@метка", применяется один раз на метку.
+  if (env.SPEND && env.IMAGE_SPENT_SYNC && (await env.SPEND.get('img_spent_sync')) !== env.IMAGE_SPENT_SYNC) {
+    await env.SPEND.put('img_spent_usd', String(parseFloat(env.IMAGE_SPENT_SYNC) || 0));
+    await env.SPEND.put('img_spent_sync', env.IMAGE_SPENT_SYNC);
+  }
   const spentUsd = env.SPEND ? parseFloat(await env.SPEND.get('img_spent_usd') || '0') : 0;
   return { enabled: !!(env.MAGNIFIC_API_KEY || env.FAL_KEY), fal: !!env.FAL_KEY, day, total, spent_usd: spentUsd,
     budget_usd: env.IMAGE_BUDGET_USD ? parseFloat(env.IMAGE_BUDGET_USD) : null, fal_balance: await falBalance(env),
