@@ -60,6 +60,7 @@ main{flex:1;overflow-y:auto;padding:16px 14px 20px;-webkit-overflow-scrolling:to
 .card h4{margin:0 0 6px;font-size:15px}
 .card .tag{display:inline-block;font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 8px;margin-bottom:6px}
 .card img,.card video{display:block;width:100%;height:auto;background:#ddd}
+.card img[src^="examples/"]{width:auto!important;max-width:100%;height:auto;max-height:280px!important;margin:8px auto 0!important;object-fit:contain}
 .card img.ex-img{width:auto;max-width:100%;height:auto;max-height:280px;margin:8px auto 0;border-radius:10px;object-fit:contain;background:transparent}
 .gallery{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line)}
 .gallery img{aspect-ratio:3/4;object-fit:cover}
@@ -831,7 +832,10 @@ async function liveFlow(id){
       try{
         const job = cur.image_job;
         let plan = null;
-        if(job && job.kind && job.kind!=='none' && !cur.image_done && live.bal && live.bal.images && live.bal.images.enabled){
+        // После восстановления баланс с сервера мог ещё не прийти — ждём его, иначе пропадут кнопки моделей.
+        if(job && job.kind && job.kind!=='none' && !cur.image_done && !(live.bal && live.bal.images)){ try{ await fetchBalance(); }catch(e){} guard(id); }
+        const imgOn = live.bal && live.bal.images ? live.bal.images.enabled : live.on;
+        if(job && job.kind && job.kind!=='none' && !cur.image_done && imgOn){
           plan = jobPlan(job);
           if(plan.missing){ if(!cur.plan_shown){ sys('🎨 '+plan.missing); cur.plan_shown=true; } plan=null; }
           else if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
