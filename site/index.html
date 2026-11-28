@@ -1035,6 +1035,15 @@ function modelByLabel(label, fn){ return imgModels().find(m=>fn(m)===label) || n
 const APPROVE_LABEL='✅ Հաստատել';
 function jobPlan(job){
   const subj=(job.subject||'').trim();
+  if(job.edit_of && job.edit_of.trim()){   // правка готовой картинки: основа — она сама
+    const lab=job.edit_of.trim(), pl=picLabels();
+    const hit=pl.find(p=>p.label===lab) || pl.find(p=>lab.includes(p.label));
+    if(hit){
+      const kind=hit.a.kind;
+      const aspect = KIND_FMT[kind] || (job.aspect==='project' || !job.aspect ? (live.format||'9:16') : job.aspect);
+      return {job, kind, subject:hit.a.subject, refs:[hit.a], aspect, edit:true};
+    }
+  }
   const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։ · Сначала утверждаем лицо, потом облик.`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։ · Сначала утверждаем облик, потом лист.`};
@@ -1083,6 +1092,7 @@ function exampleBlock(kind){
 const ROLE2={face:['🧑','դեմքը','лицо'],look:['👗','հագուստը և կազմվածքը','одежда и фигура'],sheet:['👗','հագուստը և կազմվածքը','одежда и фигура'],
   location:['🏙','վայրը','место'],prop:['🎁','առարկան','предмет'],keyframe:['🎞','կադրը','кадр']};
 function refRole(a, plan){
+  if(plan.edit) return ['✏️','այս նկարն եմ փոխում','правлю эту картинку'];
   if(a.kind==='photo') return plan.kind==='face' ? ['🧑','դեմքը (լուսանկարից)','лицо с фото'] : ['👗','հագուստը (լուսանկարից)','одежда с фото'];
   return ROLE2[a.kind]||['🖼',a.kind,''];
 }
@@ -1126,7 +1136,7 @@ async function drawImage(id, plan, model){
   chat.appendChild(row); scroll();
   const fail=(msg)=>{ row.remove(); sys('🎨 '+msg); return null; };
   let d;
-  try{ const r=await fetch(base+'/image',{method:'POST',headers:H,body:JSON.stringify({kind:plan.kind, prompt:plan.job.prompt, refs:plan.refs.map(a=>a.url), aspect:plan.aspect, model:model.id})}); d=await r.json().catch(()=>({}));
+  try{ const r=await fetch(base+'/image',{method:'POST',headers:H,body:JSON.stringify({kind:plan.kind, prompt:plan.job.prompt, refs:plan.refs.map(a=>a.url), aspect:plan.aspect, model:model.id, edit:!!plan.edit})}); d=await r.json().catch(()=>({}));
     if(d.images && live.bal){ live.bal.images=d.images; }
     if(!r.ok || d.error){
       if(d.error==='limit_day') return fail('Այսօրվա նկարների սահմանը սպառված է · Дневной лимит картинок исчерпан');
