@@ -103,6 +103,10 @@ table.shots td:first-child{color:var(--muted);white-space:nowrap}
 .me .pic-me{display:flex;align-items:center;gap:10px}
 .me .pic-me img{width:54px;height:72px;object-fit:cover;border-radius:8px}
 .msg-pics{margin:6px 0 0}
+.base-refs{margin:6px 0 10px;background:#fff4ef;border-color:#f3c9b8}
+.base-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:8px}
+.base-grid a{color:inherit;text-decoration:none;font-size:13px;line-height:1.3}
+.base-grid img{width:100%;height:210px;object-fit:cover;border-radius:10px;display:block;margin-bottom:4px;background:#eee}
 .typing{display:inline-flex;gap:4px;padding:14px 16px}
 .typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -1029,8 +1033,16 @@ function jobPlan(job){
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։ · Сначала утверждаем лицо, потом облик.`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։ · Сначала утверждаем облик, потом лист.`};
   let need=(job.uses||[]).slice();
-  if(job.kind==='look') need=['face:'+subj];
-  if(job.kind==='sheet') need=['look:'+subj,'face:'+subj];
+  const extra=need.filter(u=>u.startsWith('photo:')||u.startsWith('prop:'));   // фото одежды, предметы
+  if(job.kind==='look' || job.kind==='sheet'){
+    const faceSrc=new Set((live.assets||[]).filter(a=>a.approved&&a.kind==='face'&&a.subject===subj).flatMap(a=>a.refs||[]));
+    const photos=(live.assets||[]).filter(a=>a.approved&&a.kind==='photo'&&!faceSrc.has(a.url));   // фото, с которого брали лицо, — не одежда
+    const wantsOutfit=/attached (outfit|clothing|garment|clothes)|(outfit|clothing|garment|clothes) (photo|reference)|from the photo|attached photo/i.test(job.prompt||'');
+    const resolved=extra.some(u=>photos.some(a=>'photo:'+a.subject===u));
+    if(wantsOutfit && !resolved && photos.length) extra.push('photo:'+photos[photos.length-1].subject);
+  }
+  if(job.kind==='look') need=['face:'+subj].concat(extra);
+  if(job.kind==='sheet') need=['look:'+subj,'face:'+subj].concat(extra.filter(u=>u.startsWith('photo:')));
   if(job.kind==='face'){
     need=need.filter(u=>u.startsWith('photo:'));   // лицо по фото пользователя
     const wantsPhoto = /attached photo|from the photo|reference photo|լուսանկար/i.test(job.prompt||'');
@@ -1062,18 +1074,23 @@ function exampleBlock(kind){
     <a href="examples/${kind}.jpg" target="_blank" rel="noopener"><img src="examples/${kind}.jpg" alt="" onerror="this.parentNode.remove()" class="ex-img"></a>
     <div class="cap">Օրինակ, թե ինչպես կլինի · пример, как это будет выглядеть</div></div>`;
 }
+const ROLE2={face:['🧑','դեմքը','лицо'],look:['👗','հագուստը և կազմվածքը','одежда и фигура'],sheet:['👗','հագուստը և կազմվածքը','одежда и фигура'],
+  location:['🏙','վայրը','место'],prop:['🎁','առարկան','предмет'],keyframe:['🎞','կադրը','кадр']};
+function refRole(a, plan){
+  if(a.kind==='photo') return plan.kind==='face' ? ['🧑','դեմքը (լուսանկարից)','лицо с фото'] : ['👗','հագուստը (լուսանկարից)','одежда с фото'];
+  return ROLE2[a.kind]||['🖼',a.kind,''];
+}
 function planCard(plan){
-  const ph=plan.refs.find(a=>a.kind==='photo');
-  const photoBlock = ph ? `<div class="rec" style="margin:6px 0 10px;background:#fff4ef;border-color:#f3c9b8"><b>🧑 Այս դեմքը կօգտագործվի · это лицо будет взято за образец</b>
-    <img class="ex-img" src="${esc(ph.url)}" alt=""><div class="cap">${esc(ph.subject)}</div></div>` : '';
-  const th=plan.refs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(ROLE_HY[a.kind]||'')} ← ${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('');
+  const base = plan.refs.length ? `<div class="rec base-refs"><b>📌 Հիմքը՝ ${[...new Set(plan.refs.map(a=>refRole(a,plan)[1]))].join(' + ')} · за основу берём: ${[...new Set(plan.refs.map(a=>refRole(a,plan)[2]))].join(' + ')}</b>
+    <div class="base-grid">${plan.refs.map(a=>{ const r=refRole(a,plan); return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${r[0]} ${esc(r[1])} · ${esc(r[2])}</span></a>`; }).join('')}</div></div>`
+    : '<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։ · Образцов нет, рисую по утверждённому описанию.</p>';
   return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու · что нарисую</span>
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
-    ${photoBlock}${exampleBlock(plan.kind)}
+    ${base}${exampleBlock(plan.kind)}
     <p class="cap">Ձևաչափ ${esc(plan.aspect)}${plan.refs.length?' · նմուշներով':''}</p>
     <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
-    ${plan.refs.length?`<p class="cap">Նմուշներ և դերերը՝</p><div class="thumbs">${th}</div>`:'<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։</p>'}</div>`;
+    </div>`;
 }
 async function drawLoop(id, plan, model){
   for(;;){
@@ -1116,7 +1133,7 @@ async function drawImage(id, plan, model){
     let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
     if(st.status==='COMPLETED' && st.urls && st.urls.length){
       const u=esc(st.urls[0]);
-      const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name};
+      const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name, refs:plan.refs.map(a=>a.url)};
       live.assets.push(asset);
       row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել / открыть</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
       row.querySelector('img').addEventListener('load',scroll); scroll(); updateModeBadge(); liveSave();
