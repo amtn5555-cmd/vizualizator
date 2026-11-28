@@ -1157,7 +1157,11 @@ async function drawImage(id, plan, model){
       row.querySelector('img').addEventListener('load',scroll); scroll(); updateModeBadge(); liveSave();
       return asset;
     }
-    if(st.status==='FAILED') return fail('Նկարը չստացվեց · Генерация не удалась');
+    if(st.status==='FAILED'){
+      const det=String(st.detail||'');
+      if(/content|policy|safety|nsfw|moderat|flagged/i.test(det)) return fail(`Նկարը չստացվեց. ${d.model_name||model.name}-ը մերժեց անվտանգության կանոնների պատճառով։ Փորձեք այլ մոդել կամ մեղմեք նկարագրությունը։ · ${d.model_name||model.name} отклонил задание по правилам безопасности: попробуйте другую модель или смягчите описание.`+(det?` (${det.slice(0,160)})`:''));
+      return fail('Նկարը չստացվեց · Генерация не удалась'+(det?' · '+det.slice(0,200):'')+' · Попробуйте другую модель кнопкой ниже.');
+    }
   }
   return fail('Շատ երկար է տևում · Слишком долго, попробуйте ещё раз');
 }
