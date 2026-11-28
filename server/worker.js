@@ -226,6 +226,13 @@ async function handle(request, env) {
         res.models = await modelList(env);
         return json(res, 200, headers);
       }
+      if (path.startsWith('/project/')) {
+        if (env.ACCESS_CODE && request.headers.get('x-viz-code') !== env.ACCESS_CODE) return json({ error: 'code' }, 401, headers);
+        const key = path.slice(9);
+        if (!/^[A-Za-z0-9]{16,40}$/.test(key) || !env.SPEND) return json({ error: 'bad_key' }, 400, headers);
+        const v = await env.SPEND.get('proj_' + key);
+        return v ? new Response(v, { headers: { ...headers, 'content-type': 'application/json' } }) : json({ error: 'not_found' }, 404, headers);
+      }
       if (path.startsWith('/image/')) {
         if (env.ACCESS_CODE && request.headers.get('x-viz-code') !== env.ACCESS_CODE) return json({ error: 'code' }, 401, headers);
         return imageStatus(env, path.slice(7), headers, new URL(request.url).origin);
@@ -242,6 +249,13 @@ async function handle(request, env) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'bad_json' }, 400, headers); }
 
+    // Проект в облаке: чтобы продолжить на другом устройстве по ссылке.
+    if (new URL(request.url).pathname === '/project') {
+      if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);
+      if (typeof body.key !== 'string' || !/^[A-Za-z0-9]{16,40}$/.test(body.key) || !body.data || typeof body.data !== 'object') return json({ error: 'bad_project' }, 400, headers);
+      await env.SPEND.put('proj_' + body.key, JSON.stringify(body.data));
+      return json({ ok: true, t: body.data.t || 0 }, 200, headers);
+    }
     if (new URL(request.url).pathname === '/image') return imageStart(env, body, headers, new URL(request.url).origin);
 
     // Голос → текст (Whisper на Cloudflare, сам определяет язык). Нужна привязка Workers AI с именем AI.
