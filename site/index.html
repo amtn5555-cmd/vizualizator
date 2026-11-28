@@ -211,7 +211,7 @@ svg.pt .tw{animation:tw 3s ease-in-out infinite}
     <div class="stages" id="stages"></div>
     <div class="att" id="att" hidden></div>
     <div class="inp">
-      <button class="clip" id="clip" title="Կցել լուսանկար կամ տեսանյութ">📎</button><input type="file" id="file" accept="image/*,video/*" multiple hidden>
+      <button class="clip" id="clip" title="Կցել լուսանկար կամ տեսանյութ">📎</button><input type="file" id="file" accept="image/*,video/*,audio/*" multiple hidden>
       <input id="inp" placeholder="Ընտրեք պատասխանը ↑" disabled autocomplete="off">
       <button class="mic" id="mic" hidden title="Պատասխանել ձայնով">🎤</button>
       <button class="send" id="send" disabled>➤</button>
@@ -543,6 +543,7 @@ function attachFiles(files){
   else { me(label, extra); say('Ստացա ռեֆերենսը 👍 Կհաշվի առնեմ այն հաջորդ քայլերում։', runId).catch(()=>{}); }
 }
 function mediaHtml(files){ return '<div class="media">'+files.map(f=>{const u=URL.createObjectURL(f);
+  if(f.type.startsWith('audio')) return `<audio src="${u}" controls preload="metadata" style="width:100%"></audio>`;
   return f.type.startsWith('video')?`<video src="${u}" muted playsinline controls></video>`:`<img src="${u}" alt="">`;}).join('')+'</div>'; }
 /* Прикреплённые фото ждут над полем ввода: можно дописать комментарий, убрать лишнее ✕ и только потом отправить. */
 function renderAtt(){
@@ -550,6 +551,7 @@ function renderAtt(){
   if(!fs.length){ box.hidden=true; box.innerHTML=''; return; }
   box.hidden=false;
   box.innerHTML=fs.map((f,i)=>{ const u=URL.createObjectURL(f);
+    if(f.type.startsWith('audio')) return `<div class="t"><div style="width:68px;height:68px;border-radius:12px;border:1px solid #e6ddd2;display:flex;align-items:center;justify-content:center;font-size:28px;background:#fff">🎵</div><button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`;
     return `<div class="t">${f.type.startsWith('video')?`<video src="${u}" muted></video>`:`<img src="${u}" alt="">`}<button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`; }).join('')
     +'<div class="hint2">Գրեք մեկնաբանություն և սեղմեք ➤<br>Напишите комментарий и нажмите ➤</div>';
 }
@@ -685,7 +687,7 @@ function delProject(id){
   if(id===curProj()){ try{ localStorage.removeItem(CUR_KEY); }catch(e){} if(l.length) localStorage.setItem(CUR_KEY,l[0].id); closeSheet(); restart(); }
   else openProjects();
 }
-const KIND_HY={photo:'Լուսանկար',face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
+const KIND_HY={track:'Երգ',photo:'Լուսանկար',face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
 const ROLE_HY={photo:'դեմքը (լուսանկարից)',face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
 const KIND_FMT={face:'3:4',look:'2:3',sheet:'16:9',prop:'1:1'};
 /* Утверждённый сценарий: оформленный вид в панели и поверх приложения (без нового окна — телефоны его блокируют). */
@@ -736,6 +738,8 @@ function stageRecord(i){
       <div class="st">${esc(title.replace(/^[«"]|[»"]$/g,''))}</div>${log?`<p class="sl">${esc(log)}</p>`:''}
       <button type="button" class="scr-btn" onclick="openScript()">📄 Բացել սցենարը · открыть сценарий</button></div>`;
   }
+  const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
+  if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ · утверждённая песня</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
   const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
@@ -752,23 +756,120 @@ function typingRow(){
   chat.appendChild(row); scroll(); return row;
 }
 async function liveCall(){
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||''}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||''}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
   return { content: d.content, parsed: d.parsed };
 }
+/* Свой трек пользователя (песня для клипа): сохраняем на сервере, длину берём из файла. */
+function audioDuration(url){
+  return new Promise(res=>{ const a=new Audio(); let done=false; const fin=v=>{ if(!done){ done=true; res(v); } };
+    a.preload='metadata'; a.onloadedmetadata=()=>fin(isFinite(a.duration)?a.duration:0); a.onerror=()=>fin(0); setTimeout(()=>fin(0),8000); a.src=url; });
+}
+async function uploadTracks(files){
+  const out=[]; const base=liveServer().replace(/\/$/,''); if(!base) return out;
+  for(const f of files){
+    if(!f.type.startsWith('audio/') && !/\.(mp3|m4a|wav|aac|ogg)$/i.test(f.name)) continue;
+    if(f.size>6*1024*1024){ sys('⚠️ Երգի ֆայլը մեծ է (առավելագույնը 6 ՄԲ)։ Ուղարկեք MP3։ · Файл песни больше 6 МБ, пришлите MP3.'); continue; }
+    try{
+      const ct = f.type || ({mp3:'audio/mpeg',m4a:'audio/x-m4a',wav:'audio/wav',aac:'audio/aac',ogg:'audio/ogg'})[f.name.split('.').pop().toLowerCase()] || 'audio/mpeg';
+      const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+      const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:ct==='audio/mp3'?'audio/mpeg':ct,data:b64})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok||!d.url) continue;
+      const subject=(f.name||'Երգ').replace(/\.[^.]+$/,'').slice(0,40);
+      const duration=await audioDuration(d.url);
+      live.assets.forEach(x=>{ if(x.kind==='track') x.approved=false; });
+      live.assets.push({id:d.id, kind:'track', subject, url:d.url, approved:true, t:Date.now(), duration, own:true});
+      out.push(`track:${subject} (${Math.round(duration)} s, the user's own track)`);
+    }catch(e){}
+  }
+  if(out.length) liveSave();
+  else if(files.some(f=>f.type.startsWith('audio/'))) sys('⚠️ Երգը չպահպանվեց։ Փորձեք նորից (MP3)։ · Песня не сохранилась, попробуйте ещё раз (MP3).');
+  return out;
+}
+/* ---------- Музыка: песня по тексту (MiniMax через fal), по кнопке с ценой ---------- */
+const MUSIC_DEFAULT=[{id:'minimax-2-6',name:'MiniMax Music 2.6',credits:150,recommended:true},{id:'minimax-3',name:'MiniMax Music 3',perSec:2}];
+const MUSIC_WHY={'minimax-2-6':'ամբողջական երգ, ֆիքսված գին · целая песня, фиксированная цена','minimax-3':'պահում է ուզած տևողությունը, գինը՝ ըստ վայրկյանների · держит нужную длину, цена по секундам'};
+function musicModels(){ const m=live.bal&&live.bal.images&&live.bal.images.music&&live.bal.images.music.models; return (m&&m.length)?m:MUSIC_DEFAULT; }
+function musicOn(){ const m=live.bal&&live.bal.images&&live.bal.images.music; return m ? m.enabled : live.on; }
+function musicPrice(m,dur){ return m.credits || Math.ceil((dur||60)*(m.perSec||2)); }
+function musicLabel(m,dur){ return `🎵 ${m.name} · ${musicPrice(m,dur)} կրեդիտ`+(m.recommended?' · ⭐ խորհուրդ եմ տալիս':''); }
+function musicCard(j){
+  return `<div class="body"><span class="tag">🎵 Ինչ եմ ստեղծելու · что создам</span>
+    <p><b>Երգ · ${esc(j.title||'')}</b>${j.instrumental?' · առանց վոկալի · без вокала':''} · ~${Math.round(j.duration||60)} վրկ</p>
+    <div class="rec" style="margin:6px 0 10px;background:#f2f7ef;border-color:#cfe3c4"><b>💡 Ինչի համար է · зачем это</b><div class="cap">Կլիպում երգը ամեն ինչի հիմքն է՝ տեսարաններն ու կադրերը կտրում ենք դրա տակ։ · В клипе песня — основа всего: сцены и кадры режем под неё.</div></div>
+    <p class="cap">🎼 Ոճը · стиль: ${esc(j.prompt||'')}</p>
+    ${j.instrumental?'':`<details class="cap" open><summary>📝 Բառերը · текст</summary><div style="white-space:pre-wrap;margin-top:6px">${esc(j.lyrics||'')}</div></details>`}
+    <p class="cap">Ընտրեք մոդելը · выберите модель:</p>
+    <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${musicModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${musicPrice(m,j.duration)} կրեդիտ (${usd(musicPrice(m,j.duration))}) — ${esc(MUSIC_WHY[m.id]||'')}</li>`).join('')}</ul></div>`;
+}
+async function makeTrack(id, j, model){
+  const base=liveServer().replace(/\/$/,''); const H={'content-type':'application/json','x-viz-code':liveCode()};
+  const row=document.createElement('div'); row.className='row';
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎵 Ստեղծում եմ երգը… · создаю песню (1–3 мин) · ${esc(j.title||'')}</span><div class="ph">⏳</div></div></div>`;
+  chat.appendChild(row); scroll();
+  const fail=(msg)=>{ row.remove(); sys('🎵 '+msg); return null; };
+  let d;
+  try{ const r=await fetch(base+'/music',{method:'POST',headers:H,body:JSON.stringify({model:model.id, prompt:j.prompt, lyrics:j.lyrics, instrumental:!!j.instrumental, duration:j.duration})}); d=await r.json().catch(()=>({}));
+    if(d.music && live.bal && live.bal.images) live.bal.images.music={...(live.bal.images.music||{}), ...d.music};
+    if(!r.ok || d.error){
+      if(d.error==='limit_day') return fail('Այսօրվա երգերի սահմանը սպառված է · Дневной лимит песен исчерпан');
+      return fail('Չստացվեց · Ошибка: '+(d.error||r.status)+(d.detail?' · '+d.detail:''));
+    }
+  }catch(e){ return fail('Կապի խնդիր · '+e.message); }
+  fetchBalance();
+  const t0=Date.now();
+  while(Date.now()-t0 < 420000){
+    await sleep(4000); guard(id);
+    let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
+    if(st.status==='COMPLETED' && st.urls && st.urls.length){
+      const u=st.urls[0];
+      const duration = st.duration || await audioDuration(u);
+      const asset={id:d.task_id, kind:'track', subject:j.title||'Երգ', url:u, approved:false, t:Date.now(), model:d.model_name||model.name, duration};
+      live.assets.push(asset);
+      row.querySelector('.card').innerHTML=`<div class="body"><span class="tag">🎵 Երգ · ${esc(asset.subject)} · ${esc(asset.model)} · ${Math.round(duration)} վրկ · <a href="${esc(u)}" target="_blank" rel="noopener">բացել / открыть</a>${st.temporary?' · հղումը ժամանակավոր է':''}</span>
+        <audio src="${esc(u)}" controls preload="metadata" style="width:100%;margin-top:10px"></audio>
+        <div class="cap">Լսեք և որոշեք · послушайте и решите</div></div>`;
+      scroll(); updateModeBadge(); liveSave();
+      return asset;
+    }
+    if(st.status==='FAILED') return fail('Երգը չստացվեց · Песня не получилась'+(st.detail?' · '+String(st.detail).slice(0,200):'')+' · Попробуйте другую модель.');
+  }
+  return fail('Շատ երկար է տևում · Слишком долго, попробуйте ещё раз');
+}
+async function musicLoop(id, j, model){
+  for(;;){
+    const asset = await makeTrack(id, j, model);
+    if(!asset) return null;
+    const n=live.assets.filter(a=>a.kind==='track'&&a.subject===asset.subject).length;
+    const others = musicModels().filter(m=>m.id!==model.id);
+    const same=`🔄 Նորից · ${model.name} · ${musicPrice(model,j.duration)} կրեդիտ`;
+    const r2 = await prompt(id,{options:[{label:APPROVE_LABEL,primary:true},{label:same}].concat(others.map(m=>({label:`🔄 Փորձել ${m.name} · ${musicPrice(m,j.duration)} կրեդիտ`}))), own:true, free:true, back:false, placeholder:'Ինչ փոխել երգում…'});
+    if(r2.label===APPROVE_LABEL){
+      live.assets.forEach(a=>{ if(a.kind==='track') a.approved=false; });
+      asset.approved=true; liveSave();
+      sys(`✅ Հաստատված է՝ Երգ · ${asset.subject} · ${Math.round(asset.duration||0)} վրկ`);
+      return `(Օգտատերը հաստատեց երգը՝ track:${asset.subject}, ${Math.round(asset.duration||0)} վրկ, ${asset.model}։ Այժմ այն հաստատված է։)`;
+    }
+    if(r2.label===same) continue;
+    const sw = others.find(m=>r2.label===`🔄 Փորձել ${m.name} · ${musicPrice(m,j.duration)} կրեդիտ`);
+    if(sw){ model=sw; continue; }
+    return `(Երգը՝ track:${asset.subject} #${n}, ${Math.round(asset.duration||0)} վրկ, պատրաստ է, բայց չի հաստատվել։ Կոճակ սեղմելու փոխարեն օգտատերը գրեց՝) ${r2.label}`;
+  }
+}
 /* Нарисованные, но ещё не утверждённые картинки: номер внутри «вид:герой», чтобы гид понимал «утверди последнюю / вторую». */
 function draftList(){
   const n={}, out=[];
-  for(const a of (live.assets||[])){ if(a.kind==='photo') continue; const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1; if(!a.approved) out.push({label:k+'#'+n[k], a}); }
+  for(const a of (live.assets||[])){ if(a.kind==='photo'||a.kind==='track') continue; const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1; if(!a.approved) out.push({label:k+'#'+n[k], a}); }
   return out;
 }
 /* Все картинки проекта с их «ярлыками», как их видит гид: вид:герой#N (и вид:герой — для утверждённой, photo:имя — для фото). */
 function picLabels(){
   const n={}, out=[];
   for(const a of (live.assets||[])){
-    if(!a.url) continue;
+    if(!a.url || a.kind==='track') continue;
     if(a.kind==='photo'){ out.push({label:'photo:'+a.subject, a, human:a.subject}); continue; }
     const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1;
     out.push({label:k+'#'+n[k], a, human:`${KIND_HY[a.kind]||a.kind} · ${a.subject} · թիվ ${n[k]}`});
@@ -985,9 +1086,24 @@ async function liveFlow(id){
           if(plan.missing){ if(!cur.plan_shown){ sys('🎨 '+plan.missing); cur.plan_shown=true; } plan=null; }
           else if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
         }
-        const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : []).concat(autoPicks(cur), cur.options||[]);
+        const mj = cur.music_job; let mplan=null;
+        if(mj && mj.kind==='song' && !cur.music_done && musicOn()){
+          mplan=mj;
+          if(!cur.music_shown){ await card(musicCard(mj), id); cur.music_shown=true; liveSave(); }
+        }
+        const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : [])
+          .concat(mplan ? musicModels().map(m=>({label:musicLabel(m,mplan.duration), primary:!!m.recommended && !plan})) : [])
+          .concat(autoPicks(cur), cur.options||[]);
         r = await prompt(id,{options:opts, own:true, free:true, placeholder:cur.input_hint||'Իմ պատասխանը…'});
         { const m=r.label.match(/^✅ Հաստատել (\S+:\S+#\d+)/); if(m && applyApprove({approve_image:m[1], image_job:cur.image_job})) liveSave(); }
+        const mpick = mplan && musicModels().find(m=>musicLabel(m,mplan.duration)===r.label);
+        if(mpick){
+          const res = await musicLoop(id, mplan, mpick);
+          if(!res) continue;
+          cur.music_done = true; liveSave();
+          r = {label:res};
+          break;
+        }
         const pick = plan && modelByLabel(r.label, drawLabel);
         if(pick){
           const res = await drawLoop(id, plan, pick);
@@ -1008,7 +1124,7 @@ async function liveFlow(id){
     if(pendingFiles && pendingFiles.length){
       const files=pendingFiles; pendingFiles=null; renderAtt();
       const comment=r.label.replace(/^📎\s*/,'').replace(/^Ռեֆերենս$/,'').trim();
-      const saved = await uploadPhotos(files);
+      const saved = (await uploadPhotos(files)).concat(await uploadTracks(files));
       userContent = (await fileBlocks(files)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
         +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')}]);
     } else userContent = r.label;
@@ -1185,7 +1301,8 @@ function imgLine(im){
   if(typeof im.fal_balance==='number') money=` · 💳 fal-ի հաշվին · на счёте fal: <b>$${im.fal_balance.toFixed(2)}</b>`;
   else if(typeof im.budget_usd==='number') money=` · 💳 fal-ի հաշվին մնացել · на счёте fal осталось ≈ <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> из $${im.budget_usd.toFixed(0)}`;
   return `<br>🎨 Նկարներ · картинки: <b>այսօր մնացել · сегодня осталось ${left}</b> из ${im.dayLimit} · ընդամենը մնացել · всего осталось ${leftAll} из ${im.totalLimit}`
-    +(im.spent_usd!=null?` · ծախսված · потрачено ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money+'<br>';
+    +(im.spent_usd!=null?` · ծախսված · потрачено ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money
+    +(im.music&&im.music.enabled?`<br>🎵 Երգեր · песни: այսօր մնացել · сегодня осталось ${Math.max(0,im.music.dayLimit-im.music.day)} из ${im.music.dayLimit}`:'')+'<br>';
 }
 function updateModeBadge(){
   const b=document.getElementById('modeBadge'); if(!b) return;

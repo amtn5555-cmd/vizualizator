@@ -25,7 +25,7 @@
 
 const SCHEMA = {
   type:'object', additionalProperties:false,
-  required:['message','options','stage','story_status','story_text','input_hint','needs_author','off_topic','image_job','approve_image','notes','project_title','project_format'],
+  required:['message','options','stage','story_status','story_text','input_hint','needs_author','off_topic','image_job','music_job','approve_image','notes','project_title','project_format'],
   properties:{
     message:{type:'string', description:'Reply to the user in everyday Armenian. 1-6 short sentences. **bold** allowed. No lists of options here.'},
     options:{type:'array', items:{type:'string'}, description:'0-4 short answer buttons in Armenian. Never include "own answer", "back" or example-approval buttons; the app adds own-answer and back itself.'},
@@ -43,6 +43,13 @@ const SCHEMA = {
       aspect:{type:'string', enum:['project','9:16','16:9'], description:'Only for location and keyframe: project = the project format.'},
       edit_of:{type:'string', description:'Set when the user wants to change an already drawn picture (body shape, hair, a detail of clothes, expression): the exact label of that picture from the app state (kind:subject#N, or kind:subject for the approved one), usually the one the user is looking at. kind and subject stay the same as that picture. Empty for a new picture.'},
       changes:{type:'string', description:'For a revised version: one short line in the user language saying exactly what is different in this prompt from the previous version of the same picture (e.g. «ազդրերը և հետույքը զգալիորեն ավելի մեծ ու կլոր · бёдра и ягодицы заметно больше и круглее»). Empty string for a first version.'} }},
+    music_job:{type:'object', additionalProperties:false, required:['kind','title','prompt','lyrics','instrumental','duration'], description:'A song or track to offer now (see MUSIC in Visualizer). kind none when no music is offered.', properties:{
+      kind:{type:'string', enum:['none','song']},
+      title:{type:'string', description:'Short song title, same spelling every time.'},
+      prompt:{type:'string', description:'English, 10-1500 characters: genre, mood, tempo in BPM, key instruments, vocal type (e.g. bright female K-pop lead vocal), production style, energy curve.'},
+      lyrics:{type:'string', description:'The approved lyrics in the language of the song, each section tag on its own line ([Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Instrumental], [Outro]); at most 3000 characters; empty string when instrumental.'},
+      instrumental:{type:'boolean'},
+      duration:{type:'integer', description:'Wanted length in seconds (10-300), usually the planned clip length.'} }},
     approve_image:{type:'string', description:'Set ONLY when the user said in words that they take / like / approve a picture that was already drawn (listed in "Drawn, not approved yet"): its exact label from that list, e.g. "face:Աղջիկ#3" (the newest one of that subject if the user said "the last one" or did not say which). Otherwise empty string.'},
     notes:{type:'object', additionalProperties:false, required:['stage','title','text'], description:'Project record for the stage where something was just decided or approved; stage 0 = nothing new.', properties:{
       stage:{type:'integer'}, title:{type:'string'}, text:{type:'string', description:'The COMPLETE current record of that stage, short lines, user language.'} }},
@@ -72,6 +79,12 @@ MUSIC VIDEO (a clip built on a song): MUSIC COMES FIRST.
 - In a music video stage 5 Ձայներ is the song: the final track (plus any spoken lines) is ready and approved before previz, and the previz is timed by the track. If the singer sings on screen, the lyrics with timecodes are needed for lip-sync.
 - Unlike story films, in a music video the music is never left for the edit: it is the base of everything.
 - If a music-video project has already gone ahead without a track, say so honestly in one sentence and go back to settle the music now, before anything else continues.
+
+MUSIC in Visualizer (fill music_job; kind "none" otherwise):
+- The app can make a song with vocals from a style description and lyrics, or an instrumental. Two models: MiniMax Music 2.6 (a full song, fixed price) and MiniMax Music 3 (follows the wanted length, price by seconds); the app shows the models, the price and the button; the user decides.
+- Order: first agree with the user on the music map in words (genre, mood, tempo, length, structure by sections), then write the lyrics together and get them approved (buttons, recommended first), and only then fill music_job. The lyrics follow the structure tags; the chorus is short and catchy. Say honestly that singing in Armenian may come out less clean than in English or Korean, and let the user choose the language.
+- You cannot listen to audio. After a track is made, the app plays it and asks the user to approve or redo. An approved track appears in the approved references as track:<title> with its length. Then build the timed music map from the lyrics structure and the length, and ask the user to check and correct the timecodes by ear (buttons with your estimate first).
+- If the user attached their own track, it is listed as track:<name>: ask for the lyrics and the timecodes of the sections if you do not have them; do not offer to generate another track unless the user wants one.
 - The format (vertical 9:16 for phones, or horizontal 16:9) is chosen once at the start of the project and used for every place plate, key frame and video.
 - Questions with variants are always buttons, recommended first. After every picture the user decides by buttons: approve or redo.
 - Strong devices are rare: a tear, a look straight into the camera (a frontal face) happen at most once in a short film, only where the story needs it.
@@ -233,7 +246,7 @@ async function handle(request, env) {
         if (env.ACCESS_CODE && request.headers.get('x-viz-code') !== env.ACCESS_CODE) return json({ error: 'code' }, 401, headers);
         return json({ ...(await balance(env, 0, true)), images: await imageCounts(env) }, 200, headers);
       }
-      if (path.startsWith('/file/')) return fileGet(env, path.slice(6), headers);
+      if (path.startsWith('/file/')) return fileGet(env, path.slice(6), headers, request);
       if (path === '/models') {
         const u = new URL(request.url);
         const res = {};
@@ -268,7 +281,7 @@ async function handle(request, env) {
     if (new URL(request.url).pathname === '/upload') {
       if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);
       const ct = String(body.ct || '');
-      if (!/^image\/(jpeg|png|webp)$/.test(ct) || typeof body.data !== 'string') return json({ error: 'bad_upload' }, 400, headers);
+      if (!/^(image\/(jpeg|png|webp)|audio\/(mpeg|mp3|mp4|x-m4a|aac|wav|x-wav|ogg|webm))$/.test(ct) || typeof body.data !== 'string') return json({ error: 'bad_upload' }, 400, headers);
       let bin;
       try { bin = Uint8Array.from(atob(body.data), c => c.charCodeAt(0)); } catch { return json({ error: 'bad_upload' }, 400, headers); }
       if (bin.length > 6 * 1024 * 1024) return json({ error: 'too_big' }, 413, headers);
@@ -284,6 +297,7 @@ async function handle(request, env) {
       return json({ ok: true, t: body.data.t || 0 }, 200, headers);
     }
     if (new URL(request.url).pathname === '/image') return imageStart(env, body, headers, new URL(request.url).origin);
+    if (new URL(request.url).pathname === '/music') return musicStart(env, body, headers);
 
     // Голос → текст (Whisper на Cloudflare, сам определяет язык). Нужна привязка Workers AI с именем AI.
     if (new URL(request.url).pathname === '/transcribe') {
@@ -469,8 +483,9 @@ async function falStatus(env, t) {
   const rr = await fetch(t.response_url, { headers: h });
   const res = await rr.json().catch(() => null);
   if (!rr.ok || !res) return { status: 'FAILED', detail: res ? JSON.stringify(res.detail || res).slice(0, 300) : '' };
-  const urls = (res.images || []).map(x => x && x.url).filter(Boolean);
-  return urls.length ? { status: 'COMPLETED', urls } : { status: 'FAILED', detail: 'no images' };
+  let urls = (res.images || []).map(x => x && x.url).filter(Boolean);
+  if (!urls.length && res.audio && res.audio.url) urls = [res.audio.url];   // музыка
+  return urls.length ? { status: 'COMPLETED', urls, duration: res.duration || null } : { status: 'FAILED', detail: 'no result' };
 }
 // Недоступные модели помечаются в KV (model_off_<id>) после ответа 404 или проверки /models?check=1.
 async function modelOff(env) {
@@ -527,8 +542,11 @@ async function imageCounts(env) {
     await env.SPEND.put('img_spent_sync', env.IMAGE_SPENT_SYNC);
   }
   const spentUsd = env.SPEND ? parseFloat(await env.SPEND.get('img_spent_usd') || '0') : 0;
+  const musicDay = env.SPEND ? parseInt(await env.SPEND.get('mus_' + dayKey()) || '0', 10) : 0;
   return { enabled: !!(env.MAGNIFIC_API_KEY || env.FAL_KEY), fal: !!env.FAL_KEY, day, total, spent_usd: spentUsd,
     budget_usd: env.IMAGE_BUDGET_USD ? parseFloat(env.IMAGE_BUDGET_USD) : null, fal_balance: await falBalance(env),
+    music: { enabled: !!env.FAL_KEY, day: musicDay, dayLimit: parseInt(env.MUSIC_DAILY_LIMIT || '20', 10),
+      models: Object.entries(MUSIC_MODELS).map(([id, m]) => ({ id, name: m.name, credits: m.credits || null, perSec: m.perSec || null, recommended: !!m.recommended })) },
     dayLimit: parseInt(env.IMAGE_DAILY_LIMIT || '20', 10), totalLimit: parseInt(env.IMAGE_TOTAL_LIMIT || '100', 10),
     models: await modelList(env) };
 }
@@ -609,7 +627,7 @@ async function imageStatus(env, id, headers, origin) {
     const f = await falStatus(env, JSON.parse(endpoint.slice(4)));
     if (f.error) return json({ error: 'fal', status: f.status }, 502, headers);
     if (f.status !== 'COMPLETED') return json({ status: f.status, urls: [], detail: f.detail }, 200, headers);
-    return saveImage(env, id, f.urls, headers, origin);
+    return saveImage(env, id, f.urls, headers, origin, f.duration);
   }
   if (!env.MAGNIFIC_API_KEY) return json({ error: 'no_magnific' }, 500, headers);
   const r = await fetch(MG + endpoint + '/' + id, { headers: { 'x-magnific-api-key': env.MAGNIFIC_API_KEY } });
@@ -620,20 +638,68 @@ async function imageStatus(env, id, headers, origin) {
   return json({ status: d.data.status, urls: [] }, 200, headers);
 }
 // Сохраняем оригинал у себя: чужие ссылки живут недолго, а образец нужен всегда.
-async function saveImage(env, id, gen, headers, origin) {
+async function saveImage(env, id, gen, headers, origin, duration) {
   const img = await fetch(gen[0]);
   if (img.ok) {
     const buf = await img.arrayBuffer();
-    await env.SPEND.put('file_' + id, buf, { metadata: { ct: img.headers.get('content-type') || 'image/png' } });
-    await env.SPEND.put('img_saved_' + id, '1');
-    return json({ status: 'COMPLETED', urls: [origin + '/file/' + id] }, 200, headers);
+    let ct = img.headers.get('content-type') || '';
+    if (!/^(image|audio)\//.test(ct)) ct = /\.wav(\?|$)/i.test(gen[0]) ? 'audio/wav' : /\.mp3(\?|$)/i.test(gen[0]) ? 'audio/mpeg' : 'image/png';
+    if (buf.byteLength <= 24 * 1024 * 1024) {   // KV держит до 25 МБ
+      await env.SPEND.put('file_' + id, buf, { metadata: { ct } });
+      await env.SPEND.put('img_saved_' + id, '1');
+      return json({ status: 'COMPLETED', urls: [origin + '/file/' + id], duration }, 200, headers);
+    }
   }
-  return json({ status: 'COMPLETED', urls: gen, temporary: true }, 200, headers);
+  return json({ status: 'COMPLETED', urls: gen, temporary: true, duration }, 200, headers);
 }
-async function fileGet(env, id, headers) {
+
+// Музыка через fal: песня с вокалом по тексту или инструментал. Цена в тысячных доллара.
+const MUSIC_MODELS = {
+  'minimax-2-6': { name: 'MiniMax Music 2.6', fal: 'fal-ai/minimax-music/v2.6', credits: 150, style: 'mm26', recommended: true },
+  'minimax-3': { name: 'MiniMax Music 3', fal: 'minimax/music-3', perSec: 2, style: 'mm3' },
+};
+const musicPrice = (m, dur) => m.credits || Math.ceil((dur || 60) * m.perSec);
+async function musicStart(env, body, headers) {
+  if (!env.FAL_KEY) return json({ error: 'no_fal' }, 500, headers);
+  if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);
+  const modelId = MUSIC_MODELS[body.model] ? body.model : 'minimax-2-6';
+  const m = MUSIC_MODELS[modelId];
+  const prompt = String(body.prompt || '').trim().slice(0, 1900);
+  if (prompt.length < 10) return json({ error: 'no_prompt' }, 400, headers);
+  const instrumental = body.instrumental === true;
+  const lyrics = instrumental ? '' : String(body.lyrics || '').trim().slice(0, 3400);
+  if (!instrumental && !lyrics) return json({ error: 'no_lyrics' }, 400, headers);
+  const dur = Math.max(10, Math.min(300, Math.round(Number(body.duration) || 60)));
+  const dk = 'mus_' + dayKey(), day = parseInt(await env.SPEND.get(dk) || '0', 10);
+  const lim = parseInt(env.MUSIC_DAILY_LIMIT || '20', 10);
+  if (day >= lim) return json({ error: 'limit_day', music: { day, dayLimit: lim } }, 429, headers);
+  const payload = m.style === 'mm3'
+    ? { prompt, lyrics: instrumental ? '[instrumental]' : lyrics, duration: dur }
+    : { prompt, lyrics, is_instrumental: instrumental };
+  const r = await fetch(FAL_Q + m.fal, { method: 'POST',
+    headers: { authorization: 'Key ' + env.FAL_KEY, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || !d.request_id) return json({ error: 'fal', status: r.status, detail: d ? JSON.stringify(d.detail || d).slice(0, 300) : '' }, 502, headers);
+  await env.SPEND.put(dk, String(day + 1), { expirationTtl: 3 * 86400 });
+  await env.SPEND.put('img_task_' + d.request_id, 'fal:' + JSON.stringify({ status_url: d.status_url, response_url: d.response_url }), { expirationTtl: 86400 });
+  const price = musicPrice(m, dur);
+  await addImgSpend(env, price);
+  return json({ task_id: d.request_id, model: modelId, model_name: m.name, credits: price, music: { day: day + 1, dayLimit: lim } }, 200, headers);
+}
+async function fileGet(env, id, headers, request) {
   if (!/^[A-Za-z0-9-]{8,64}$/.test(id) || !env.SPEND) return new Response('not found', { status: 404 });
   const { value, metadata } = await env.SPEND.getWithMetadata('file_' + id, { type: 'arrayBuffer' });
   if (!value) return new Response('not found', { status: 404 });
-  return new Response(value, { headers: { 'content-type': (metadata && metadata.ct) || 'image/png',
-    'cache-control': 'public, max-age=31536000, immutable', 'access-control-allow-origin': '*' } });
+  const h = { 'content-type': (metadata && metadata.ct) || 'image/png', 'accept-ranges': 'bytes',
+    'cache-control': 'public, max-age=31536000, immutable', 'access-control-allow-origin': '*' };
+  const total = value.byteLength, range = request && request.headers.get('range');
+  const mr = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (mr && (mr[1] !== '' || mr[2] !== '')) {
+    let a, b;
+    if (mr[1] === '') { a = Math.max(0, total - Number(mr[2])); b = total - 1; }
+    else { a = Number(mr[1]); b = mr[2] === '' ? total - 1 : Math.min(total - 1, Number(mr[2])); }
+    if (a > b || a >= total) return new Response(null, { status: 416, headers: { ...h, 'content-range': `bytes */${total}` } });
+    return new Response(value.slice(a, b + 1), { status: 206, headers: { ...h, 'content-range': `bytes ${a}-${b}/${total}`, 'content-length': String(b - a + 1) } });
+  }
+  return new Response(value, { headers: h });
 }
