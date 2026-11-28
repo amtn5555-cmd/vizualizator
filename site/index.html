@@ -233,6 +233,7 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 .vbtn,.mode,.restart{height:34px;padding:0 11px;font-size:13px;display:inline-flex;align-items:center;gap:3px}
 .restart{width:34px;justify-content:center;padding:0;font-size:15px}
 @media (max-width:480px){.vbtn{width:34px;justify-content:center;padding:0;font-size:15px}.mode{padding:0 10px;font-size:12px}}
+.scheme svg{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #ece4da;margin-top:6px}
 </style>
 </head>
 <body>
@@ -699,7 +700,7 @@ const AVA=particleSVG(ICONS.orb,{density:1.3,dust:4,seed:21,links:false});
 /* ---------- Կենդանի ռեժիմ: живой мозг (модель через API) ---------- */
 /* Методика и ключ живут на сервере (server/worker.js). Здесь только адрес сервера. */
 const LIVE_SERVER_DEFAULT = 'https://vizualizator.amtn5555.workers.dev';
-let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], format:'', title:'' };
+let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], format:'', title:'', previzOk:false };
 /* ---------- Проекты: у каждого свой разговор, записи этапов и картинки ---------- */
 const PJ_KEY='viz_projects', CUR_KEY='viz_cur';
 function projList(){ try{ return JSON.parse(localStorage.getItem(PJ_KEY)||'[]'); }catch(e){ return []; } }
@@ -730,7 +731,7 @@ function delProject(id){
   if(id===curProj()){ try{ localStorage.removeItem(CUR_KEY); }catch(e){} if(l.length) localStorage.setItem(CUR_KEY,l[0].id); closeSheet(); restart(); }
   else openProjects();
 }
-const KIND_HY={track:'Երգ',photo:'Լուսանկար',face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
+const KIND_HY={scheme:'Միզանսցեն (վերևից)',track:'Երգ',photo:'Լուսանկար',face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
 const ROLE_HY={photo:'դեմքը (լուսանկարից)',face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
 const KIND_FMT={face:'3:4',look:'2:3',sheet:'16:9',prop:'1:1'};
 /* Утверждённый сценарий: оформленный вид в панели и поверх приложения (без нового окна — телефоны его блокируют). */
@@ -783,7 +784,8 @@ function stageRecord(i){
   }
   const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
   if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
-  const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===3?['keyframe']:[];
+  const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===5?['scheme','keyframe']:[];
+  if(i===5 && live.previzOk) h+=`<div class="rec"><b>✅ Պրևիզը հաստատված է</b></div>`;
   const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
   if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
   return h;
@@ -799,7 +801,7 @@ function typingRow(){
   chat.appendChild(row); scroll(); return row;
 }
 async function liveCall(){
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||''}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -901,6 +903,61 @@ async function musicLoop(id, j, model){
     if(sw){ model=sw; continue; }
     return `(Երգը՝ track:${asset.subject} #${n}, ${Math.round(asset.duration||0)} վրկ, պատրաստ է, բայց չի հաստատվել։ Կոճակ սեղմելու փոխարեն օգտատերը գրեց՝) ${r2.label}`;
   }
+}
+/* Мизансцена (топ-шот): схема сверху по данным гида. Персонаж — круг: тёмная половина — спина, светлая — лицо; камеры — номера с клином обзора. */
+function schemeSvg(sc){
+  const num=v=>{ v=Number(v); return isFinite(v)?v:0; };
+  const W=Math.max(1,num(sc.width_m)||6), D=Math.max(1,num(sc.depth_m)||6);
+  const VW=360, pad=26, k=Math.min((VW-2*pad)/W, 420/D), w=W*k, d=D*k, VH=Math.round(d+2*pad);
+  const X=x=>pad+num(x)*k, Y=y=>pad+(D-num(y))*k, R=a=>num(a)*Math.PI/180;
+  const e=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const COL=['#e2684a','#4b6bd6','#2f9a6a','#a050c8','#c98a1a'];
+  const heroes=[...new Set((sc.points||[]).map(p=>p.hero))];
+  const col=h=>COL[Math.max(0,heroes.indexOf(h))%COL.length];
+  let g='';
+  for(let i=0;i<=W;i++) g+=`<line x1="${X(i)}" y1="${pad}" x2="${X(i)}" y2="${pad+d}" stroke="#efe8df" stroke-width="1"/>`;
+  for(let j=0;j<=D;j++) g+=`<line x1="${pad}" y1="${Y(j)}" x2="${pad+w}" y2="${Y(j)}" stroke="#efe8df" stroke-width="1"/>`;
+  g+=`<rect x="${pad}" y="${pad}" width="${w}" height="${d}" fill="none" stroke="#bfb2a3" stroke-width="1.5"/>`;
+  for(const o of (sc.objects||[])){ const ow=Math.max(2,num(o.w)*k), od=Math.max(2,num(o.d)*k), ox=X(o.x)-ow/2, oy=Y(o.y)-od/2;
+    g+=`<rect x="${ox}" y="${oy}" width="${ow}" height="${od}" rx="2" fill="#e7ded2" stroke="#b9a996"/><text x="${X(o.x)}" y="${Y(o.y)+3.5}" font-size="9.5" text-anchor="middle" fill="#6b5f55">${e(o.label)}</text>`; }
+  // пути героев
+  for(const h of heroes){ const ps=(sc.points||[]).filter(p=>p.hero===h);
+    for(let i=1;i<ps.length;i++) g+=`<line x1="${X(ps[i-1].x)}" y1="${Y(ps[i-1].y)}" x2="${X(ps[i].x)}" y2="${Y(ps[i].y)}" stroke="${col(h)}" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah${heroes.indexOf(h)})"/>`; }
+  // камеры
+  for(const c of (sc.cameras||[])){
+    const cx=X(c.x), cy=Y(c.y), a=R(c.dir), f=R(Math.max(10,Math.min(120,num(c.fov)||50)))/2, L=58;
+    const p1=[cx+L*Math.sin(a-f), cy-L*Math.cos(a-f)], p2=[cx+L*Math.sin(a+f), cy-L*Math.cos(a+f)];
+    g+=`<path d="M${cx},${cy} L${p1[0]},${p1[1]} L${p2[0]},${p2[1]} Z" fill="rgba(75,85,201,.10)" stroke="rgba(75,85,201,.45)" stroke-width="1"/>`;
+    const tx=X(c.to_x), ty=Y(c.to_y);
+    if(Math.hypot(tx-cx,ty-cy)>4) g+=`<line x1="${cx}" y1="${cy}" x2="${tx}" y2="${ty}" stroke="#4b55c9" stroke-width="1.8" marker-end="url(#ahc)"/>`;
+    g+=`<g transform="translate(${cx},${cy}) rotate(${num(c.dir)})"><rect x="-8" y="-6" width="16" height="12" rx="2" fill="#4b55c9"/><path d="M-4,-6 L4,-6 L6,-11 L-6,-11 Z" fill="#4b55c9"/></g>`;
+    g+=`<text x="${cx}" y="${cy+4}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#fff">${e(c.n)}</text>`; }
+  // точки героев
+  for(const p of (sc.points||[])){ const px=X(p.x), py=Y(p.y), r=11, cl=col(p.hero);
+    g+=`<g transform="translate(${px},${py}) rotate(${num(p.face)})"><circle r="${r}" fill="#fff" stroke="${cl}" stroke-width="2"/><path d="M${-r},0 A${r},${r} 0 0 0 ${r},0 Z" fill="${cl}"/><line x1="0" y1="0" x2="0" y2="${-r-5}" stroke="${cl}" stroke-width="2"/></g>`;
+    g+=`<text x="${px+13}" y="${py-9}" font-size="11" font-weight="700" fill="${cl}">${e(p.mark)}</text>`; }
+  const defs=heroes.map((h,i)=>`<marker id="ah${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${col(h)}"/></marker>`).join('')+
+    `<marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4b55c9"/></marker>`;
+  const scale=`<text x="${pad}" y="${VH-8}" font-size="9" fill="#9a8d80">1 վանդակ = 1 մ · ${e(W)}×${e(D)} մ</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VW} ${VH}" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif"><defs>${defs}</defs><rect width="${VW}" height="${VH}" fill="#fffdf9"/>${g}${scale}</svg>`;
+}
+function schemeCard(sc, n){
+  const heroes=[...new Set((sc.points||[]).map(p=>p.hero))];
+  const COL=['#e2684a','#4b6bd6','#2f9a6a','#a050c8','#c98a1a'];
+  const legend=heroes.map((h,i)=>`<span style="color:${COL[i%COL.length]};font-weight:650">● ${esc(String(h))}</span>`).join(' · ');
+  const shots=(sc.shots||[]).map(s=>`<tr><td><b>${esc(String(s.n))}</b></td><td style="white-space:nowrap">${esc(String(s.sec))} վ</td><td>${esc(String(s.text))}</td></tr>`).join('');
+  return `<div class="body"><span class="tag">🗺 Միզանսցեն (վերևից) · ${esc(String(sc.scene||''))} · տարբերակ ${n}</span>
+    <div class="scheme">${schemeSvg(sc)}</div>
+    <div class="cap">${legend}${legend?' · ':''}◐ մուգ կեսը՝ մեջք, բաց կեսը՝ դեմք · 🟦 տեսախցիկ՝ համարը ըստ մոնտաժի, սլաքը՝ շարժում</div>
+    ${shots?`<table class="shots" style="margin-top:8px">${shots}</table>`:''}</div>`;
+}
+async function addScheme(sc, id){
+  if(!sc || !sc.show || !((sc.points||[]).length || (sc.cameras||[]).length)) return;
+  const subject=(String(sc.scene||'').trim()||'Տեսարան').slice(0,40);
+  const n=(live.assets||[]).filter(a=>a.kind==='scheme'&&a.subject===subject).length+1;
+  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(schemeSvg(sc));
+  live.assets.push({kind:'scheme', subject, url, approved:false, t:Date.now()});
+  await card(schemeCard(sc, n), id);
 }
 /* Нарисованные, но ещё не утверждённые картинки: номер внутри «вид:герой», чтобы гид понимал «утверди последнюю / вторую». */
 function draftList(){
@@ -1005,6 +1062,8 @@ async function liveRender(id, p, fresh){
     const st={none:'պատմությունը դեռ չկա',concept:'գաղափար',draft:'սևագիր',approved:'հաստատված ✅'}[p.story_status]||'';
     await card(`<div class="body"><span class="tag">Պատմություն · տարբերակ ${live.storyV} · ${st}</span><div class="story">${md(p.story_text)}</div></div>`, id);
   }
+  if(fresh && p.scheme && p.scheme.show) await addScheme(p.scheme, id);
+  if(fresh && p.previz_approved && !live.previzOk){ live.previzOk=true; sys('✅ Պրևիզը հաստատված է․ հիմա կարող ենք նկարել հենակետային կադրերը'); }
   if(voiceOn) await speak(p.message, id);
 }
 /* Автосохранение разговора (живой режим): переживает обновление страницы */
@@ -1022,7 +1081,7 @@ function chatSnapshot(){
 }
 function liveSave(){
   const data={msgs:stripImgs(live.msgs), turns:live.turns, storyV:live.storyV, lastStory:live.lastStory, cost:live.cost||0, tok:live.tok||0, stage:curStage,
-    notes:live.notes, assets:live.assets, format:live.format, title:live.title, html:chatSnapshot(), t:Date.now()};
+    notes:live.notes, assets:live.assets, format:live.format, title:live.title, previzOk:!!live.previzOk, html:chatSnapshot(), t:Date.now()};
   try{ localStorage.setItem(saveKey(), JSON.stringify(data)); }
   catch(e){ try{ data.html=''; localStorage.setItem(saveKey(), JSON.stringify(data)); }catch(e2){} }
   const l=projList(), it=l.find(x=>x.id===curProj()); if(it){ it.title=live.title||it.title; it.t=Date.now(); it.stage=curStage; projSaveList(l); }
@@ -1081,13 +1140,13 @@ function liveLoad(){ try{ const d=JSON.parse(localStorage.getItem(saveKey())||'n
 function newProject(){ projNew(); closeSheet(); restart(); }
 async function liveFlow(id){
   live.cost=0; live.tok=0; updateModeBadge();
-  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.format=''; live.title=''; hist=[]; setStage(-1); showTitle();
+  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.format=''; live.title=''; live.previzOk=false; hist=[]; setStage(-1); showTitle();
   let userContent='(Օգտատերը նոր բացեց հավելվածը։ Սկսիր զրույցը։)';
   await cloudPull(); guard(id);
   const saved=liveLoad(); let resume=false;
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
-      notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||''}); showTitle();
+      notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
     chat.innerHTML=saved.html||''; setStage(saved.stage==null?-1:saved.stage); updateModeBadge();
     sys('💾 Վերականգնված է նախորդ զրույցը');
     if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
@@ -1204,6 +1263,8 @@ function jobPlan(job){
     }
   }
   const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
+  if(job.kind==='keyframe' && !(live.assets||[]).some(a=>a.approved&&a.kind==='scheme')) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Նախ՝ միզանսցենը (սխեման վերևից), հետո՝ պրևիզը Blender-ում։'};
+  if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ պրևիզը Blender-ում։'};
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
   let need=(job.uses||[]).slice();
@@ -1228,7 +1289,7 @@ function jobPlan(job){
     }
   }
   const refs=[];
-  for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a)) refs.push(a); }
+  for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a) && !/^data:/.test(a.url||'')) refs.push(a); }
   if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։'};
   if(job.kind==='keyframe' && !refs.some(a=>a.kind==='face')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված դեմք։'};
   const aspect = KIND_FMT[job.kind] || (job.aspect==='project' || !job.aspect ? (live.format||'9:16') : job.aspect);
