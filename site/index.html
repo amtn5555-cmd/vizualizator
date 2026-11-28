@@ -966,6 +966,9 @@ function schemeCard(sc, n){
 async function addScheme(sc, id){
   if(!sc || !sc.show || !((sc.points||[]).length || (sc.cameras||[]).length)) return;
   const subject=schemeSubject(sc);
+  const key=o=>{ try{ const {show, ...rest}=o||{}; return JSON.stringify(rest); }catch(e){ return ''; } };
+  const prev=(live.assets||[]).filter(a=>a.kind==='scheme'&&a.subject===subject).pop();
+  if(prev && key(schemeData(prev))===key(sc)) return;   // гид прислал ту же схему ещё раз — не плодим версии
   const n=(live.assets||[]).filter(a=>a.kind==='scheme'&&a.subject===subject).length+1;
   const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(schemeSvg(sc));
   live.assets.push({kind:'scheme', subject, url, data:sc, approved:false, t:Date.now()});
@@ -1238,7 +1241,7 @@ async function liveRender(id, p, fresh){
     await card(`<div class="body"><span class="tag">Պատմություն · տարբերակ ${live.storyV} · ${st}</span><div class="story">${md(p.story_text)}</div></div>`, id);
   }
   if(fresh && p.scheme && p.scheme.show) await addScheme(p.scheme, id);
-  if(fresh && !live.previzOk && p.stage===6){ const ps=pvzScheme(); if(ps && ps.sc && !ps.a.pvzShown){ ps.a.pvzShown=true; await card(previzCard(ps.a), id); } }
+  if(fresh && !live.previzOk){ const ps=pvzScheme(); if(ps && ps.sc && !ps.a.pvzShown){ ps.a.pvzShown=true; await card(previzCard(ps.a), id); } }
   if(fresh && p.previz_approved && !live.previzOk){ live.previzOk=true; sys('✅ Պրևիզը հաստատված է․ հիմա կարող ենք նկարել հենակետային կադրերը'); }
   if(voiceOn) await speak(p.message, id);
 }
@@ -1373,7 +1376,10 @@ async function liveFlow(id){
           .concat(mplan ? musicModels().map(m=>({label:musicLabel(m,mplan.duration), primary:!!m.recommended && !plan})) : [])
           .concat(autoPicks(cur), cur.options||[]);
         r = await prompt(id,{options:opts, own:true, free:true, placeholder:cur.input_hint||'Իմ պատասխանը…'});
-        { const m=r.label.match(/^✅ Հաստատել (\S+:\S+#\d+)/); if(m && applyApprove({approve_image:m[1], image_job:cur.image_job})) liveSave(); }
+        { // «✅ Հաստատել вид:имя#N» — имя может быть из нескольких слов («Կանաչ ճանճը»), поэтому ищем ярлык целиком
+          const hit=/✅|հաստատ/i.test(r.label) && draftList().sort((x,y)=>y.label.length-x.label.length).find(d=>r.label.includes(d.label));
+          if(hit && applyApprove({approve_image:hit.label, image_job:cur.image_job})){ liveSave();
+            if(hit.a.kind==='scheme' && !live.previzOk && schemeData(hit.a)){ hit.a.pvzShown=true; await card(previzCard(hit.a), id); liveSave(); } } }
         const mpick = mplan && musicModels().find(m=>musicLabel(m,mplan.duration)===r.label);
         if(mpick){
           const res = await musicLoop(id, mplan, mpick);
