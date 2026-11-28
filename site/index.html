@@ -100,6 +100,12 @@ table.shots td:first-child{color:var(--muted);white-space:nowrap}
 .chip.pic{display:flex;align-items:center;gap:12px;border-radius:16px;padding:6px 16px 6px 6px;text-align:left;width:100%;max-width:340px}
 .chip.pic img{width:76px;height:100px;object-fit:cover;border-radius:11px;flex:none;background:#eee}
 .chip.pic b{display:block;font-size:16px}
+.chip.pic.wide{flex-direction:column;align-items:stretch;padding:6px 6px 10px;max-width:420px}
+.chip.pic.wide img{width:100%;height:auto;aspect-ratio:auto;object-fit:contain}
+.chip.pic.wide>span{padding:0 8px}
+.chip.pic .zoom{display:inline-block;margin-top:4px;font-size:12.5px;color:var(--muted);text-decoration:underline}
+.base-grid a.wide{grid-column:1/-1}
+.base-grid a.wide img{height:auto}
 .me .pic-me{display:flex;align-items:center;gap:10px}
 .me .pic-me img{width:54px;height:72px;object-fit:cover;border-radius:8px}
 .msg-pics{margin:6px 0 0}
@@ -312,7 +318,7 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
       const pic = (typeof picsIn==='function' && !o2.small) ? picsIn(o2.label)[0] : null;   // вариант про картинку — показываем саму картинку
       if(pic){
         b.classList.add('pic'); b.classList.remove('primary');
-        b.innerHTML=`<img src="${esc(pic.a.url)}" alt=""><span><b>${esc(humanize(o2.label))}</b><small>${esc(pic.a.model||'')}</small></span>`;
+        b.innerHTML=`<img src="${esc(pic.a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span><b>${esc(humanize(o2.label))}</b><small>${esc(pic.a.model||'')}</small><a class="zoom" href="${esc(pic.a.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔍 բացել մեծ · открыть крупно</a></span>`;
         b.onclick=()=>{ if(finished) return; finished=true; cleanup(); me('', `<div class="pic-me"><img src="${esc(pic.a.url)}" alt=""><span>${esc(humanize(o2.label))}</span></div>`); res({value:o2.label, own:false, label:o2.label}); };
       } else {
         b.innerHTML=o2.label+(o2.small?`<small>${o2.small}</small>`:'');
@@ -1082,7 +1088,7 @@ function refRole(a, plan){
 }
 function planCard(plan){
   const base = plan.refs.length ? `<div class="rec base-refs"><b>📌 Հիմքը՝ ${[...new Set(plan.refs.map(a=>refRole(a,plan)[1]))].join(' + ')} · за основу берём: ${[...new Set(plan.refs.map(a=>refRole(a,plan)[2]))].join(' + ')}</b>
-    <div class="base-grid">${plan.refs.map(a=>{ const r=refRole(a,plan); return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${r[0]} ${esc(r[1])} · ${esc(r[2])}</span></a>`; }).join('')}</div></div>`
+    <div class="base-grid">${plan.refs.map(a=>{ const r=refRole(a,plan); return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${r[0]} ${esc(r[1])} · ${esc(r[2])}</span></a>`; }).join('')}</div></div>`
     : '<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։ · Образцов нет, рисую по утверждённому описанию.</p>';
   return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու · что нарисую</span>
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
