@@ -254,6 +254,10 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 #pvzOv .pvz-b.on{border-color:#e2684a}
 #pvzOv .pvz-ok{margin-top:12px;border:0;background:#3f9d6b;color:#fff;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:600;cursor:pointer}
 #pvzOv .pvz-ok:disabled{opacity:.7}
+.inp .send.busy{background:#d9cfc5;position:relative}
+.inp .send.busy svg{opacity:0}
+.inp .send.busy:after{content:"";position:absolute;inset:9px;border-radius:50%;border:2.5px solid rgba(255,255,255,.55);border-top-color:#fff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -393,10 +397,10 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
         box.appendChild(b);
       }
       inp.disabled=false; inp.placeholder=placeholder; inp.focus({preventScroll:true});
-      const go=()=>{const v=inp.value.trim();
+      const go=()=>{ if(sttBusy) return; const v=inp.value.trim();
         if(pendingFiles && pendingFiles.length){ const l='📎 '+(v||'Ռեֆերենս'); finish(l, l, null, true); return; }
         if(v) finish(v, v, null, true);};
-      sendBtn.disabled=false; sendBtn.onclick=go; inp.onkeydown=e=>{if(e.key==='Enter')go();};
+      if(sttBusy) sendBtn.dataset.was='0'; else sendBtn.disabled=false; sendBtn.onclick=go; inp.onkeydown=e=>{if(e.key==='Enter')go();};
       ownHandler=(label,extra)=>finish(label,label,extra,true);
     }
     if(back && hist.length){
@@ -486,9 +490,9 @@ async function recStart(manualMode){
   mrec.onstop=()=>{ clearInterval(vadTimer); mstream.getTracks().forEach(t=>t.stop()); try{actx&&actx.close();}catch(e){}
     listening=false; micBtn.classList.remove('rec');
     if(!spoke && !manual && maxLvl<0.003){ recSend(null, maxLvl, micLabel); return; }
-    if(!spoke && !manual){ heard.textContent='Չլսեցի 🤔 Խոսեք ավելի բարձր կամ սեղմեք 🎤, խոսեք և նորից սեղմեք 🎤։'; setTimeout(()=>{heard.textContent='';},6000); return; }
+    if(!spoke && !manual){ sttLock(false); heard.textContent='Չլսեցի 🤔 Խոսեք ավելի բարձր կամ սեղմեք 🎤, խոսեք և նորից սեղմեք 🎤։'; setTimeout(()=>{heard.textContent='';},6000); return; }
     recSend(new Blob(chunks,{type:mrec.mimeType||'audio/webm'}), maxLvl, micLabel); };
-  mrec.start(250); listening=true; micBtn.classList.add('rec');
+  mrec.start(250); listening=true; micBtn.classList.add('rec'); sttLock(true);
   // тишина: порог подстраивается под микрофон; стоп через 1.8 с после конца речи, максимум 60 с
   actx=new (window.AudioContext||window.webkitAudioContext)(); try{ await actx.resume(); }catch(e){}
   const an=actx.createAnalyser(); an.fftSize=1024;
@@ -527,7 +531,15 @@ async function toWav16k(blob){
   const bytes=new Uint8Array(dv.buffer); let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
   return btoa(bin);
 }
-async function recSend(blob, maxLvl, micLabel){
+/* Пока идёт запись и распознавание речи, «Отправить» недоступна: иначе уйдёт неполный текст. */
+let sttBusy=false;
+function sttLock(on){
+  if(on===sttBusy) return; sttBusy=on; sendBtn.classList.toggle('busy',on);
+  if(on){ sendBtn.dataset.was=sendBtn.disabled?'1':'0'; sendBtn.disabled=true; }
+  else { if(sendBtn.dataset.was==='0' && sendBtn.onclick) sendBtn.disabled=false; delete sendBtn.dataset.was; }
+}
+async function recSend(blob, maxLvl, micLabel){ try{ return await recSend0(blob, maxLvl, micLabel); } finally { sttLock(false); } }
+async function recSend0(blob, maxLvl, micLabel){
   if(maxLvl!==undefined && maxLvl<0.003){ heard.innerHTML=`🔇 Միկրոֆոնից ձայն չի գալիս<br><b>${esc(micLabel||'')}</b><br>Ընտրեք այլ միկրոֆոն ⚙-ում`; setTimeout(()=>{heard.textContent='';},12000); return; }
   heard.textContent='⏳ Լսում եմ…'; const T0=performance.now();
   try{
@@ -540,7 +552,7 @@ async function recSend(blob, maxLvl, micLabel){
     if(!txt){ heard.textContent='Չլսեցի 🤔 Ձայնը կար, բայց խոսքը չճանաչվեց։ Ասեք նորից, ավելի մոտ միկրոֆոնին։'; setTimeout(()=>{heard.textContent='';},3000); return; }
     if(!inp.disabled){ inp.value=(inp.value.trim()? inp.value.trim()+' ' : '')+txt; inp.focus(); try{ inp.setSelectionRange(inp.value.length,inp.value.length); }catch(e){}
       heard.textContent='✏️ Ստուգեք տեքստը և սեղմեք ➤ կամ Enter'+tinfo; setTimeout(()=>{ if(/^✏️/.test(heard.textContent)) heard.textContent=''; },6000); return; }
-    heard.textContent=''; handleSpeech(txt);
+    heard.textContent=''; sttLock(false); handleSpeech(txt);
   }catch(e){ heard.textContent='Ձայնը չճանաչվեց ('+(e.message||e)+')։ Կարող եք գրել։'; setTimeout(()=>{heard.textContent='';},6000); }
 }
 micBtn.onclick=()=>{ if(useRec()) return listening? (recManual(), recStop()) : startListen(true); if(rec) return listening? stopListen() : startListen();
