@@ -42,6 +42,8 @@ header{position:sticky;top:0;z-index:5;background:rgba(251,247,242,.94);backdrop
 .hero-g{margin-top:12px;padding-top:10px;border-top:1px solid #d6e7cf}
 .hero-g:first-of-type{border-top:0;padding-top:0;margin-top:8px}
 .hero-n{font-weight:700;font-size:15px}
+.row:not(.me)>.card.own-pic{max-width:340px;width:auto}
+.card.own-pic img{width:100%;display:block}
 .plist{display:flex;flex-direction:column;gap:8px;margin:10px 0}
 .pitem{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;cursor:pointer}
 .pitem.cur{border-color:var(--accent);background:var(--accent-soft)}
@@ -887,6 +889,7 @@ function stageRecord(i){
   return h;
 }
 let pendingFiles = null;
+let nextTyped = false;   // последнее сообщение человек написал сам (а не нажал кнопку)
 function liveServer(){ let v=null; try{ v=localStorage.getItem('viz_server'); }catch(e){} if(v==='off') return ''; return v||LIVE_SERVER_DEFAULT; }
 function liveCode(){ try{ return localStorage.getItem('viz_code')||''; }catch(e){ return ''; } }
 function md(t){ return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
@@ -938,7 +941,7 @@ function msgsForSend(msgs){
   return out;
 }
 async function liveCall(){
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1451,6 +1454,8 @@ function picsIn(text){
 function humanize(text){
   let t=String(text||'');
   for(const p of picLabels()) t=t.split(p.label).join(p.human);
+  // метка без утверждённой картинки («location:Հին փողոց») — показываем словами, а не кодом
+  t=t.replace(/(^|[^A-Za-z])(face|look|sheet|prop|location|keyframe|scheme|photo):\s*/g,(m,pre,k)=>pre+(k==='photo'?'':(KIND_HY[k]||k)+' · '));
   return t.replace(/«\s*»/g,'');
 }
 /* Пока у героя есть нарисованные, но не утверждённые варианты — всегда даём выбрать их картинкой, даже если гид забыл. */
@@ -1459,8 +1464,30 @@ function autoPicks(cur){
   const appr=new Set((live.assets||[]).filter(a=>a.approved).map(a=>a.kind+':'+a.subject));
   return draftList().filter(d=>!appr.has(d.a.kind+':'+d.a.subject)).slice(-4).reverse().map(d=>'✅ Հաստատել '+d.label);
 }
+/* «Возьми мою картинку»: присланное фото становится утверждённым образцом как есть, без новой генерации и без оплаты.
+   Гид пишет approve_image = "photo:<имя фото> as <вид>:<имя>". */
+function adoptPhoto(lab){
+  const m=/^photo:(.+?)\s+as\s+(face|look|sheet|prop|location|keyframe):(.+)$/i.exec(String(lab||'').trim()); if(!m) return null;
+  const name=m[1].trim(), kind=m[2].toLowerCase(), subject=m[3].trim().replace(/#\d+$/,'');
+  const photos=(live.assets||[]).filter(a=>a.kind==='photo'&&!a.previz&&a.url);
+  const ph=photos.find(a=>a.subject===name) || photos.filter(a=>!/^Նշումներ /.test(a.subject)).pop();
+  if(!ph || !subject) return null;
+  const was=(live.assets||[]).find(x=>x.kind===kind&&x.subject===subject&&x.approved&&x.url===ph.url);
+  if(was) return was;                                    // уже взято — второй раз не добавляем
+  live.assets.forEach(x=>{ if(x.kind===kind && x.subject===subject) x.approved=false; });
+  const a={id:'own_'+Date.now(), kind, subject, url:ph.url, approved:true, t:Date.now(), own:true, model:'Ձեր նկարը', from:ph.subject};
+  live.assets.push(a);
+  try{
+    const row=document.createElement('div'); row.className='row';
+    row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card own-pic"><img src="${esc(a.url)}" alt=""><div class="body"><span class="tag">✅ ${esc(KIND_HY[kind]||kind)} · ${esc(subject)} · Ձեր նկարը</span><div class="cap">Պահպանված է որպես հաստատված նմուշ՝ առանց նոր նկարելու։</div></div></div>`;
+    chat.appendChild(row); scroll();
+  }catch(e){}
+  return a;
+}
 function applyApprove(t){
   const lab=(t&&t.approve_image||'').trim(); if(!lab) return false;
+  const own=adoptPhoto(lab);
+  if(own){ if(t.image_job && t.image_job.kind===own.kind && t.image_job.subject===own.subject) t.image_done=true; return true; }
   const ds=draftList(); let d=ds.find(x=>x.label===lab);
   if(!d && !/#\d+$/.test(lab)) d=ds.filter(x=>x.label.startsWith(lab+'#')).pop();   // «последнюю» без номера
   if(!d) return false;
@@ -1685,6 +1712,7 @@ async function liveFlow(id){
     guard(id);
     if(!resume){
     live.msgs.push({role:'user', content:userContent});
+    live.typed = Array.isArray(userContent) || !!nextTyped;
     const tr=typingRow(); let res;
     try{ res = await liveCall(); }
     catch(e){ tr.remove(); guard(id);
@@ -1763,6 +1791,7 @@ async function liveFlow(id){
         +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')
         +(files.some(f=>f.annotOf)?' (Written by the app: the attached image is the drawn picture '+files.filter(f=>f.annotOf).map(f=>f.annotOf).join(', ')+' with the user\'s MARKS drawn on it: arrows (A→B, possibly curved: move/turn/direction, or "this goes there"), circles and boxes (this area / this object), numbers (items referred to in the comment), brush strokes. Read the marks together with the comment and propose a NEW clean generation of that picture (same kind and subject, edit_of = that label, the usual approved references in uses) with the full prompt rewritten so the change is described in plain words and positions (never mention marks, arrows or circles; the result must not contain them). If a mark is unclear, ask ONE short question first.)':'')}]);
     } else userContent = r.label;
+    nextTyped = !!r.own || /օգտատերը գրեց՝/.test(String(r.label||''));
   }
 }
 /* Картинки через сервер (Magnific). Платно: только по кнопке, цена на кнопке.
@@ -1794,8 +1823,8 @@ function jobPlan(job){
   }
   const subj=(job.subject||'').trim();
   const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
-  if(job.kind==='keyframe' && !(live.assets||[]).some(a=>a.approved&&a.kind==='scheme')) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Նախ՝ միզանսցենը (սխեման վերևից), հետո՝ պրևիզը Blender-ում։'};
-  if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ պրևիզը Blender-ում։'};
+  if(job.kind==='keyframe' && !(live.assets||[]).some(a=>a.approved&&a.kind==='scheme')) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Նախ՝ միզանսցենը (սխեման վերևից), հետո՝ 3D պրևիզը։'};
+  if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ 3D պրևիզը։'};
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
   let need=(job.uses||[]).slice();
