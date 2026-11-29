@@ -267,6 +267,7 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 .att .doc-t{width:68px;height:68px;border-radius:12px;border:1px solid #e6ddd2;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;overflow:hidden;padding:2px}
 .att .doc-t small{font-size:9.5px;line-height:1.1;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .media .doc-m{grid-column:1/-1;background:rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;font-size:14px}
+.choices .chip-h{flex-basis:100%;font-size:13px;color:var(--muted);margin:6px 2px -2px}
 </style>
 </head>
 <body>
@@ -384,13 +385,20 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
       if(isOwn && !extra && isBackText(label) && hist.length && !(pendingFiles&&pendingFiles.length)){ goBack(label); return; }
       if(pendingFiles && pendingFiles.length && !extra){ extra=mediaHtml(pendingFiles); document.getElementById('att').hidden=true; }
       finished=true; cleanup(); me(label, extra); res({value, own:isOwn, label}); };
+    const hasPics=typeof picsIn==='function' && options.some(o=>picsIn(typeof o==='string'?o:o.label).length);
+    let drawH=false;
     options.forEach(o=>{
       const o2 = typeof o==='string'?{label:o}:o;
+      if(hasPics && !drawH && /^🎨 /.test(o2.label)){ drawH=true; const h=document.createElement('div'); h.className='chip-h'; h.textContent='Նկարել նոր տարբերակ՝'; box.appendChild(h); }
       const b=document.createElement('button'); b.className='chip'+(o2.primary?' primary':'');
       const pic = (typeof picsIn==='function' && !o2.small) ? picsIn(o2.label)[0] : null;   // вариант про картинку — показываем саму картинку
       if(pic){
         b.classList.add('pic'); b.classList.remove('primary');
-        b.innerHTML=`<img src="${esc(pic.a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span><b>${esc(humanize(o2.label))}</b><small>${esc(pic.a.model||'')}</small><a class="zoom" href="${esc(pic.a.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔍 բացել մեծ</a></span>`;
+        // «Утвердить» с галочкой путал: выглядело как уже утверждённое. Пишем действие словами, а что это за картинка — мелко.
+        const isPick=/✅|հաստատ/i.test(o2.label);
+        const what=humanize(isPick ? o2.label.replace(/^\s*✅?\s*Հաստատել\s*/i,'') : o2.label).trim();
+        if(!box.querySelector('.chip-h.pk') && (isPick || box.children.length)){ const h=document.createElement('div'); h.className='chip-h pk'; h.textContent= box.children.length ? 'Կամ ընտրեք արդեն նկարվածը՝' : 'Ընտրեք տարբերակը՝'; box.appendChild(h); }
+        b.innerHTML=`<img src="${esc(pic.a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${isPick?`<b>Վերցնել այս տարբերակը</b><small>${esc(what)}${pic.a.model?' · '+esc(pic.a.model):''}</small>`:`<b>${esc(what)}</b><small>${esc(pic.a.model||'')}</small>`}<a class="zoom" href="${esc(pic.a.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🔍 բացել մեծ</a></span>`;
         b.onclick=()=>{ if(finished) return; finished=true; cleanup(); me('', `<div class="pic-me"><img src="${esc(pic.a.url)}" alt=""><span>${esc(humanize(o2.label))}</span></div>`); res({value:o2.label, own:false, label:o2.label}); };
       } else {
         b.innerHTML=o2.label+(o2.small?`<small>${o2.small}</small>`:'');
