@@ -1763,15 +1763,22 @@ function jobPlan(job){
   }
   if(job.kind==='look') need=['face:'+subj].concat(extra);
   if(job.kind==='sheet') need=['look:'+subj,'face:'+subj].concat(extra.filter(u=>u.startsWith('photo:')));
+  let ageOf=[];
   if(job.kind==='face'){
+    // Версия того же героя (ребёнок, моложе, старше): утверждённое лицо героя — ВСЕГДА образец, одним описанием похоже не выходит.
+    const base=subj.replace(/^(փոքրիկ|փոքր|մանուկ|երեխա|պատանի|երիտասարդ|ծեր|տարեց|մեծ|young|little|small|old|older|younger|child|kid|teen)\s+/i,'').replace(/\s+(փոքրիկ|մանուկ|երեխա|պատանի|երիտասարդ|ծեր|տարեց|\d+\s*տարեկան|child|kid|young|old)$/i,'').trim();
+    ageOf=(live.assets||[]).filter(a=>a.approved&&a.kind==='face'&&a.subject!==subj&&(need.includes('face:'+a.subject)||subj.includes(a.subject)||(base&&base!==subj&&a.subject===base))).map(a=>'face:'+a.subject);
+    if(ageOf.length && !/same person/i.test(job.prompt||'')) job={...job, prompt:'The same person as in the reference face, shown at the age described below: keep the facial identity clearly recognisable (eye shape and colour, brows, nose, lips, face shape, moles and freckles, skin tone, hair colour and texture), naturally adapted to that age. '+(job.prompt||'')};
     need=need.filter(u=>u.startsWith('photo:'));   // лицо по фото пользователя
     const wantsPhoto = /attached photo|from the photo|reference photo|լուսանկար/i.test(job.prompt||'');
     const photos=(live.assets||[]).filter(a=>a.approved&&a.kind==='photo');
     const resolved = need.some(u=>photos.some(a=>'photo:'+a.subject===u));
     if((wantsPhoto || need.length) && !resolved){
       if(photos.length) need=['photo:'+photos[photos.length-1].subject];
-      else return {missing:'Լուսանկարը դեռ կցված չէ որպես նմուշ։ Սեղմեք 📎 և կցեք դեմքի լուսանկարը, հետո կնկարեմ դրանից։'};
+      else if(!ageOf.length) return {missing:'Լուսանկարը դեռ կցված չէ որպես նմուշ։ Սեղմեք 📎 և կցեք դեմքի լուսանկարը, հետո կնկարեմ դրանից։'};
+      else need=[];
     }
+    need=ageOf.concat(need);
   }
   const refs=[];
   for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(a && !refs.includes(a) && !/^data:/.test(a.url||'')) refs.push(a); }
