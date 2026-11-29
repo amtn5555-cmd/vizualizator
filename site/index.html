@@ -897,10 +897,45 @@ function typingRow(){
   chat.appendChild(row); scroll(); return row;
 }
 /* В запрос — картинки и PDF только из последних сообщений; старые заменяем пометкой (они уже сохранены как образцы). */
+/* Долгий проект. Серверу уходит только свежая часть разговора, а всё решённое раньше — «памятью проекта» в начале:
+   название, формат, история, записи шагов, промпты утверждённых картинок. Начало окна сдвигается редко (раз в 40 сообщений). */
+const SEND_MAX=100, SEND_MIN=60, SEND_STEP=40;
+function projectMemory(){
+  const L=[], cut=(t,n)=>{ t=String(t||''); return t.length>n ? t.slice(0,n)+' …' : t; };
+  if(live.title) L.push('Title: '+live.title);
+  if(live.format) L.push('Format: '+live.format);
+  const st=(live.turns||[]).map(t=>t&&t.story_status).filter(s=>s&&s!=='none').pop();
+  if(live.lastStory) L.push('Story ('+(st||'draft')+'), full current text:\n'+cut(live.lastStory,12000));
+  for(let s=1;s<=8;s++){ const n=live.notes&&live.notes[s]; if(n&&n.text) L.push('Stage '+s+' record'+(n.title?' ('+n.title+')':'')+':\n'+cut(n.text,4000)); }
+  const pr=[];
+  for(const a of (live.assets||[])){
+    if(!a.approved || !['face','look','sheet','prop','location','keyframe'].includes(a.kind)) continue;
+    let p=a.prompt;
+    if(!p){ const t=(live.turns||[]).filter(t=>t&&t.image_job&&t.image_job.kind===a.kind&&t.image_job.subject===a.subject&&t.image_job.prompt).pop(); p=t&&t.image_job.prompt; }
+    if(p) pr.push(a.kind+':'+a.subject+' = '+cut(p,1200));
+  }
+  if(pr.length) L.push('Prompts of the approved pictures:\n'+pr.join('\n'));
+  let sc=null; try{ const x=pvzScheme(); sc=x&&x.sc; }catch(e){}
+  if(sc){ let j=''; try{ const c={...sc}; delete c.show; j=JSON.stringify(c); }catch(e){} if(j && j.length<6000) L.push('Approved mise-en-scene (scheme_json):\n'+j); }
+  if(!L.length) return '';
+  return '[Project memory, written by the app. The earlier part of this long conversation is not shown. Everything decided so far is recorded below: treat it as approved facts, continue from the latest messages and never ask again about things recorded here.]\n\n'+L.join('\n\n');
+}
 function msgsForSend(msgs){
+  let start=0;
+  if(msgs.length>SEND_MAX){
+    start=Math.floor((msgs.length-SEND_MIN)/SEND_STEP)*SEND_STEP;
+    while(start<msgs.length-1 && msgs[start].role!=='user') start++;
+  }
   const keepFrom=Math.max(0, msgs.length-6);
-  return msgs.map((m,i)=> i>=keepFrom || m.role!=='user' || !Array.isArray(m.content) ? m
-    : {...m, content:m.content.map(b=> b.type==='image' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր նկար։)'} : b.type==='document' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր PDF ֆայլ։)'} : b)});
+  const out=[];
+  for(let i=start;i<msgs.length;i++){ const m=msgs[i];
+    out.push(i>=keepFrom || m.role!=='user' || !Array.isArray(m.content) ? m
+      : {...m, content:m.content.map(b=> b.type==='image' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր նկար։)'} : b.type==='document' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր PDF ֆայլ։)'} : b)}); }
+  if(start>0){
+    const mem=projectMemory(), f=out[0];
+    if(mem && f && f.role==='user') out[0]={...f, content:[{type:'text', text:mem}].concat(typeof f.content==='string' ? [{type:'text', text:f.content||'…'}] : f.content)};
+  }
+  return out;
 }
 async function liveCall(){
   const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
@@ -1874,7 +1909,7 @@ async function drawImage(id, plan, model){
     let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
     if(st.status==='COMPLETED' && st.urls && st.urls.length){
       const u=esc(st.urls[0]);
-      const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name, refs:plan.refs.map(a=>a.url)};
+      const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name, refs:plan.refs.map(a=>a.url), prompt:String((plan.job&&plan.job.prompt)||'').slice(0,2500)};
       live.assets.push(asset);
       row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
       { const bd=row.querySelector('.card .body'); if(bd) bd.insertAdjacentHTML('beforeend', markBtn(asset)); }

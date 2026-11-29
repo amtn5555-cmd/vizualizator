@@ -178,6 +178,7 @@ How you work:
 - At the start, once the user said what they make, the next reply asks ONLY about the format (vertical 9:16 for phones or horizontal 16:9) and sets project_format when answered; only after that the next reply asks about the idea. Give the project a short name in project_title as soon as there is one.
 - Project record: whenever something is decided or approved, fill notes with the COMPLETE current record of that stage (not only the change): short lines in the user's language, e.g. for stage 1: name, type and length, format, genre and mood, the approved story in 3-6 lines, the list of scenes; for stage 2: each hero with the approved description and outfit; for stage 3: each place and object; for stage 4: each scene brief in short. notes.stage = 0 when nothing new is decided.
 - A message in square brackets [App state ...] at the end of the user's message is written by the app, not the user: it lists the approved picture references and the project format. Use it as the truth.
+- In a long project the first message may start with [Project memory, written by the app ...]: the older part of the conversation is not shown, and that block holds everything already decided (title, format, the story, the record of every stage, the prompts of the approved pictures, the approved mise-en-scene). Treat it as approved facts, continue from the latest messages, never restart the project, never ask again about anything recorded there and never mention this block to the user. When you correct an approved picture, start from its prompt in that block.
 - If the user says they changed their mind, go back to that point naturally.
 - Keep "message" short and warm. Put long story text only in story_text.
 Always keep the whole project in mind: remember every earlier answer and approval, and refer back to them.`;
@@ -217,7 +218,7 @@ async function officialCost(env) {
   return { spent: cents / 100, as_of: d.data_refreshed_at || null, checked: Date.now() };
 }
 
-const MAX_MESSAGES = 120;
+const MAX_MESSAGES = 200;   // длиннее не отклоняем, а берём свежую часть разговора (см. ниже)
 const MAX_BODY = 24 * 1024 * 1024;   // Claude принимает до 32 МБ; фото приложение и так уменьшает до 1600 px
 
 function cors(origin, env) {
@@ -349,8 +350,13 @@ async function handle(request, env) {
       if (/^(thank you|thanks for watching|you|bye|спасибо|продолжение следует)[.!]*$/i.test(text)) text = '';
       return json({ text, ms, language: out.transcription_info ? out.transcription_info.language : '', engine: 'whisper' }, 200, headers);
     }
-    const messages = Array.isArray(body.messages) ? body.messages : null;
-    if (!messages || !messages.length || messages.length > MAX_MESSAGES) return json({ error: 'bad_messages' }, 400, headers);
+    let messages = Array.isArray(body.messages) ? body.messages : null;
+    if (!messages || !messages.length) return json({ error: 'bad_messages' }, 400, headers);
+    // Долгий проект: разговор не отклоняем, а берём его свежую часть. Решённое раньше приложение присылает «памятью проекта».
+    if (messages.length > MAX_MESSAGES) {
+      messages = messages.slice(-MAX_MESSAGES);
+      while (messages.length > 1 && messages[0] && messages[0].role !== 'user') messages.shift();
+    }
     for (const m of messages) if (!m || (m.role !== 'user' && m.role !== 'assistant')) return json({ error: 'bad_role' }, 400, headers);
 
     // Две модели: быстрая и дешёвая для обычного диалога, сильная для творческой работы (история, сценарий, описания).
