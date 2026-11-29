@@ -1440,7 +1440,8 @@ async function liveFlow(id){
   live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.format=''; live.title=''; live.previzOk=false; hist=[]; setStage(-1); showTitle();
   let userContent='(Օգտատերը նոր բացեց հավելվածը։ Սկսիր զրույցը։)';
   await cloudPull(); guard(id);
-  const saved=await liveLoad(); let resume=false;
+  let saved=await liveLoad(); let resume=false;
+  if(saved && saved.turns.length===1 && (saved.msgs||[]).length<=2) saved=null;   // в проекте только приветствие — здороваемся заново (по новым правилам)
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
       notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
