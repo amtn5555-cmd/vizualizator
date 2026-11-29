@@ -39,6 +39,9 @@ header{position:sticky;top:0;z-index:5;background:rgba(251,247,242,.94);backdrop
 .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .thumbs a{width:31%;min-width:90px;font-size:12px;color:inherit;text-decoration:none;line-height:1.25}
 .thumbs img{width:100%;border-radius:8px;display:block;margin-bottom:3px;background:#eee}
+.hero-g{margin-top:12px;padding-top:10px;border-top:1px solid #d6e7cf}
+.hero-g:first-of-type{border-top:0;padding-top:0;margin-top:8px}
+.hero-n{font-weight:700;font-size:15px}
 .plist{display:flex;flex-direction:column;gap:8px;margin:10px 0}
 .pitem{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;cursor:pointer}
 .pitem.cur{border-color:var(--accent);background:var(--accent-soft)}
@@ -869,10 +872,18 @@ function stageRecord(i){
   }
   const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
   if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
-  const kinds = i===1?['photo','face','look','sheet']:i===2?['location','prop']:i===5?['scheme','keyframe']:[];
+  /* В записи шага — только итог: последняя утверждённая версия каждой картинки. Присланные фото, пометки и черновики сюда не попадают. */
+  const kinds = i===1?['face','look','sheet']:i===2?['location','prop']:i===5?['scheme','keyframe']:[];
   if(i===5 && pvzScheme()) h+=`<div class="rec"><b>🎬 Պրևիզ ${live.previzOk?'· հաստատված ✅':''}</b><button type="button" class="scr-btn" onclick="closeSheet();openPreviz()">▶️ Բացել պրևիզը</button></div>`;
-  const imgs=(live.assets||[]).filter(a=>a.approved&&kinds.includes(a.kind));
-  if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span></a>`).join('')}</div></div>`;
+  const last=new Map();
+  for(const a of (live.assets||[])) if(a.approved&&kinds.includes(a.kind)) last.set(a.kind+':'+a.subject, a);
+  const imgs=[...last.values()];
+  const th=(a,cap)=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(cap)}</span></a>`;
+  if(imgs.length && i===1){
+    const heroes=[...new Set(imgs.map(a=>a.subject))];
+    h+=`<div class="rec"><b>🖼 Հաստատված հերոսներ</b>${heroes.map(s=>`<div class="hero-g"><div class="hero-n">${esc(s)}</div><div class="thumbs">${kinds.map(k=>last.get(k+':'+s)).filter(Boolean).map(a=>th(a,KIND_HY[a.kind]||a.kind)).join('')}</div></div>`).join('')}</div>`;
+  }
+  else if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>th(a,(KIND_HY[a.kind]||a.kind)+' · '+a.subject)).join('')}</div></div>`;
   return h;
 }
 let pendingFiles = null;
