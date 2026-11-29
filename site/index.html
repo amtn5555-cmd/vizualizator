@@ -862,8 +862,14 @@ function typingRow(){
   row.innerHTML=`<div class="ava">${AVA}</div><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>`;
   chat.appendChild(row); scroll(); return row;
 }
+/* В запрос — картинки и PDF только из последних сообщений; старые заменяем пометкой (они уже сохранены как образцы). */
+function msgsForSend(msgs){
+  const keepFrom=Math.max(0, msgs.length-6);
+  return msgs.map((m,i)=> i>=keepFrom || m.role!=='user' || !Array.isArray(m.content) ? m
+    : {...m, content:m.content.map(b=> b.type==='image' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր նկար։)'} : b.type==='document' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր PDF ֆայլ։)'} : b)});
+}
 async function liveCall(){
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: live.msgs, assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1376,9 +1382,12 @@ async function docText(f){
 async function fileBlocks(files){
   const blocks=[];
   for(const f of files){
-    if(f.type.startsWith('image/') && /jpeg|png|gif|webp/.test(f.type)){
-      const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
-      blocks.push({type:'image', source:{type:'base64', media_type:f.type, data:b64}});
+    if(f.type.startsWith('image/')){
+      // гиду хватает 1600 px: большие фото с телефона (по 3–6 МБ) иначе не пролезают в запрос (ошибка too_big)
+      let b64=null, mt='image/jpeg'; try{ b64=await photoJpeg(f); }catch(e){}
+      if(!b64 && /jpeg|png|gif|webp/.test(f.type)){ mt=f.type; b64=await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); }); }
+      if(b64) blocks.push({type:'image', source:{type:'base64', media_type:mt, data:b64}});
+      else blocks.push({type:'text', text:`(Օգտատերը կցեց նկար՝ ${f.name}, բայց այն չհաջողվեց կարդալ)`});
     } else if(isPdf(f) && f.size<20e6){
       const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
       blocks.push({type:'text', text:`(Օգտատերը կցեց ֆայլ՝ ${f.name})`});
@@ -1529,7 +1538,7 @@ async function liveFlow(id){
       live.msgs.pop();
       if(e && /^code/.test(e.message)){ await say('Կենդանի ռեժիմի համար պետք է մուտքի կոդ 🔑 Մուտքագրեք այն ⚙ կարգավորումներում, կամ ընտրեք դեմո ռեժիմը։', id); openSettings(); }
       else await say('Կապի խնդիր առաջացավ 😕 Փորձե՞նք նորից։', id);
-      sys('Սխալ՝ '+(e && e.message ? e.message : e));
+      sys('Սխալ՝ '+(e && /too_big/.test(e.message||'') ? 'ֆայլերը չափազանց մեծ են, կցեք ավելի քիչ կամ փոքր ֆայլեր (too_big)' : (e && e.message ? e.message : e)));
       await prompt(id,{options:[{label:'↻ Փորձել նորից',primary:true}], back:false});
       continue; }
     tr.remove(); guard(id);

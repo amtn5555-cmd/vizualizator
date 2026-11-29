@@ -216,7 +216,7 @@ async function officialCost(env) {
 }
 
 const MAX_MESSAGES = 120;
-const MAX_BODY = 8 * 1024 * 1024;
+const MAX_BODY = 24 * 1024 * 1024;   // Claude принимает до 32 МБ; фото приложение и так уменьшает до 1600 px
 
 function cors(origin, env) {
   const list = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
