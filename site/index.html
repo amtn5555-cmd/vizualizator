@@ -1715,7 +1715,7 @@ async function liveFlow(id){
       const saved = (await uploadPhotos(files)).concat(await uploadTracks(files));
       userContent = (await fileBlocks(files)).concat([{type:'text', text:(files.every(isDoc)?'Ահա իմ ֆայլը։':'Ահա իմ ռեֆերենսը։')+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
         +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')
-        +(files.some(f=>f.annotOf)?' (Written by the app: the attached image is the drawn picture '+files.filter(f=>f.annotOf).map(f=>f.annotOf).join(', ')+' with the user\'s MARKS drawn on it: arrows (A→B, possibly curved: move/turn/direction, or "this goes there"), circles and boxes (this area / this object), numbers (items referred to in the comment), brush strokes. Read the marks together with the comment and propose an edit of that picture: image_job with edit_of = that label, a prompt that describes the change in plain words and positions (never mention marks, arrows or circles in the prompt; the result must not contain them). If a mark is unclear, ask ONE short question first.)':'')}]);
+        +(files.some(f=>f.annotOf)?' (Written by the app: the attached image is the drawn picture '+files.filter(f=>f.annotOf).map(f=>f.annotOf).join(', ')+' with the user\'s MARKS drawn on it: arrows (A→B, possibly curved: move/turn/direction, or "this goes there"), circles and boxes (this area / this object), numbers (items referred to in the comment), brush strokes. Read the marks together with the comment and propose a NEW clean generation of that picture (same kind and subject, edit_of = that label, the usual approved references in uses) with the full prompt rewritten so the change is described in plain words and positions (never mention marks, arrows or circles; the result must not contain them). If a mark is unclear, ask ONE short question first.)':'')}]);
     } else userContent = r.label;
   }
 }
@@ -1739,16 +1739,14 @@ function redoLabel(m, same){ return same ? `🔄 Նորից՝ զրոյից · ${
 function modelByLabel(label, fn){ return imgModels().find(m=>fn(m)===label) || null; }
 const APPROVE_LABEL='✅ Հաստատել';
 function jobPlan(job){
-  const subj=(job.subject||'').trim();
-  if(job.edit_of && job.edit_of.trim()){   // правка готовой картинки: основа — она сама
+  // Правка готовой картинки — всегда НОВАЯ чистая генерация с правкой в промпте и с утверждёнными образцами.
+  // Старую картинку генератору не даём: перерисовка поверх неё портит качество (решение Ашота).
+  if(job.edit_of && job.edit_of.trim()){
     const lab=job.edit_of.trim(), pl=picLabels();
     const hit=pl.find(p=>p.label===lab) || pl.find(p=>lab.includes(p.label));
-    if(hit){
-      const kind=hit.a.kind;
-      const aspect = KIND_FMT[kind] || (job.aspect==='project' || !job.aspect ? (live.format||'9:16') : job.aspect);
-      return {job, kind, subject:hit.a.subject, refs:[hit.a], aspect, edit:true};
-    }
+    if(hit) job={...job, kind:hit.a.kind, subject:hit.a.subject};
   }
+  const subj=(job.subject||'').trim();
   const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
   if(job.kind==='keyframe' && !(live.assets||[]).some(a=>a.approved&&a.kind==='scheme')) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Նախ՝ միզանսցենը (սխեման վերևից), հետո՝ պրևիզը Blender-ում։'};
   if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ պրևիզը Blender-ում։'};
