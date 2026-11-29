@@ -1703,7 +1703,7 @@ function planCard(plan){
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
     ${plan.job.changes&&plan.job.changes.trim()?`<div class="rec" style="margin:6px 0 10px;background:#fff8e1;border-color:#f0d58a"><b>✏️ Ինչ եմ փոխում</b><div>${esc(plan.job.changes)}</div></div>`:''}
     ${base}${exampleBlock(plan.kind)}
-    <details class="cap" style="margin:6px 0"><summary>📝 Առաջադրանքը գեներատորին</summary><div style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(plan.job.prompt||'')}</div></details>
+    <details class="cap" style="margin:6px 0"><summary>📝 Պրոմպտ</summary><div style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(plan.job.prompt||'')}</div></details>
     <p class="cap">Ձևաչափ ${esc(plan.aspect)}${plan.refs.length?' · նմուշներով':''}</p>
     <p class="cap">Ընտրեք մոդելը՝</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
