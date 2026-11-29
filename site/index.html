@@ -1684,7 +1684,7 @@ const KIND_EX={
   keyframe:'Տեսարանի առաջին կադրը՝ հերոսը իր վայրում։ Դրանից հետո կստեղծվի տեսանյութը։'};
 function exampleBlock(kind){
   if(!KIND_EX[kind]) return '';
-  return `<details class="rec why"><summary><b>💡 Ինչի համար է և օրինակ</b></summary><div class="cap" style="margin-top:6px">${esc(KIND_EX[kind])}</div>
+  return `<details class="rec why"><summary><b>💡 Օրինակ</b></summary><div class="cap" style="margin-top:6px">${esc(KIND_EX[kind])}</div>
     <a href="examples/${kind}.jpg" target="_blank" rel="noopener"><img src="examples/${kind}.jpg" alt="" onerror="this.parentNode.remove()" class="ex-img"></a>
     <div class="cap">Օրինակ, թե ինչպես կլինի</div></details>`;
 }
