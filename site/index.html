@@ -268,6 +268,21 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 .att .doc-t small{font-size:9.5px;line-height:1.1;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .media .doc-m{grid-column:1/-1;background:rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;font-size:14px}
 .choices .chip-h{flex-basis:100%;font-size:13px;color:var(--muted);margin:6px 2px -2px}
+.mark-btn{display:block;width:100%;margin-top:8px;padding:9px 12px;border-radius:10px;border:1px dashed var(--accent);background:#fff;color:var(--accent);font:inherit;font-size:14px;cursor:pointer}
+#mkOv{position:fixed;inset:0;z-index:9999;background:#1d1b19;color:#f3eee8;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:0 10px calc(14px + env(safe-area-inset-bottom))}
+#mkOv .mk-bar{position:sticky;top:0;width:100%;max-width:1000px;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 0 8px;background:#1d1b19;z-index:1}
+#mkOv .mk-sub{color:#bdb3a8;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mkOv .mk-x{width:36px;height:36px;border-radius:50%;border:0;background:#3a3531;color:#fff;font-size:18px;cursor:pointer;flex:none}
+#mkOv .mk-tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:1000px;margin-bottom:8px}
+#mkOv .mk-tools button{border:1px solid #4a443f;background:#2a2724;color:#f3eee8;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer}
+#mkOv .mk-tools button.on{background:#e2684a;border-color:#e2684a}
+#mkOv .mk-tools .col{width:32px;height:32px;padding:0;background:var(--c)!important;border:2px solid #4a443f}
+#mkOv .mk-tools .col.on{border:3px solid #fff;box-shadow:0 0 0 2px #e2684a}
+#mkOv .mk-sep{width:1px;background:#4a443f;margin:2px 2px}
+#mkOv .mk-stage{line-height:0}
+#mkOv canvas{display:block;touch-action:none;border-radius:8px;cursor:crosshair}
+#mkOv .mk-hint{max-width:640px;font-size:12.5px;color:#bdb3a8;text-align:center;margin:10px 6px 0;line-height:1.4}
+#mkOv .mk-ok{margin-top:10px;border:0;background:#3f9d6b;color:#fff;border-radius:999px;padding:12px 20px;font-size:15.5px;font-weight:600;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1280,6 +1295,90 @@ function previzCard(a){
     <button type="button" class="scr-btn" onclick="openPreviz()">▶️ Բացել պրևիզը</button></div>`;
 }
 
+/* ===== Пометки на картинке: стрелка (с изгибом), круг, рамка, кисть, номера — подсказка гиду, что и где менять ===== */
+const MK={st:null};
+function markAsset(key){ return (live.assets||[]).find(a=>a.id===key) || (live.assets||[]).find(a=>a.url===key); }
+function markLabel(a){ const p=picLabels().find(x=>x.a===a && /#\d+$/.test(x.label)); return p?p.label:(a.kind+':'+a.subject); }
+function decorateMarks(){
+  chat.querySelectorAll('.card').forEach(c=>{ if(c.querySelector('.mark-btn')) return; const im=c.querySelector(':scope > img'); if(!im) return;
+    const a=(live.assets||[]).find(x=>x.url===im.getAttribute('src') && !['photo','track','scheme'].includes(x.kind)); if(!a) return;
+    const b=c.querySelector('.body'); if(b) b.insertAdjacentHTML('beforeend', markBtn(a)); });
+}
+function markBtn(a){ return `<button type="button" class="mark-btn" onclick="markOpen('${esc(a.id||a.url)}')">✏️ Նշել նկարի վրա, ինչ փոխել</button>`; }
+async function markOpen(key){
+  const a=markAsset(key); if(!a){ sys('Նկարը չգտնվեց։'); return; }
+  markClose();
+  const ov=document.createElement('div'); ov.id='mkOv';
+  ov.innerHTML=`<div class="mk-bar"><b>✏️ Նշումներ</b><span class="mk-sub">${esc(KIND_HY[a.kind]||a.kind)} · ${esc(a.subject)}</span><button class="mk-x" onclick="markClose()" aria-label="Փակել">✕</button></div>
+   <div class="mk-tools">
+     <button data-t="arrow" class="on">↗ Սլաք</button><button data-t="ell">◯ Շրջան</button><button data-t="rect">▭ Քառակուսի</button><button data-t="pen">✎ Վրձին</button><button data-t="num">① Համար</button>
+     <span class="mk-sep"></span>
+     <button data-c="#ff3b30" class="col on" style="--c:#ff3b30"></button><button data-c="#ffd60a" class="col" style="--c:#ffd60a"></button><button data-c="#32d2ff" class="col" style="--c:#32d2ff"></button><button data-c="#ffffff" class="col" style="--c:#ffffff"></button>
+     <span class="mk-sep"></span><button data-a="undo">↶ Հետ</button><button data-a="clear">🗑 Մաքրել</button>
+   </div>
+   <div class="mk-stage"><canvas id="mkCv"></canvas></div>
+   <div class="mk-hint">Սլաքը՝ քաշեք A-ից B, հետո մեջտեղի կետով ծռեք։ Շրջան/քառակուսի՝ քաշեք անկյունից անկյուն։ Համարը՝ հպեք։ Կետերով կարող եք շտկել վերջին նշանը։</div>
+   <button class="mk-ok" id="mkOk">✅ Պատրաստ է՝ կցել և գրել մեկնաբանություն</button>`;
+  document.body.appendChild(ov);
+  const cv=document.getElementById('mkCv'), g=cv.getContext('2d');
+  const img=new Image(); img.crossOrigin='anonymous';
+  try{ await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; img.src=a.url; }); }
+  catch(e){ ov.querySelector('.mk-stage').innerHTML='<p class="mk-hint">⚠️ Նկարը չբացվեց։</p>'; return; }
+  const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+  const st={a, img, shapes:[], sel:null, tool:'arrow', col:'#ff3b30', drag:null, n:0}; MK.st=st;
+  const lw=()=>Math.max(3,Math.round(Math.max(cv.width,cv.height)/180));
+  const fit=()=>{ const mw=Math.min(ov.clientWidth-20, 1000), mh=window.innerHeight-ov.querySelector('.mk-tools').offsetHeight-200; let w=mw, h=w*cv.height/cv.width; if(h>mh){ h=Math.max(200,mh); w=h*cv.width/cv.height; } cv.style.width=w+'px'; cv.style.height=h+'px'; };
+  fit(); window.addEventListener('resize', fit);
+  const scale=()=>cv.width/cv.getBoundingClientRect().width;
+  const P=e=>{ const r=cv.getBoundingClientRect(), s=cv.width/r.width; return [(e.clientX-r.left)*s,(e.clientY-r.top)*s]; };
+  const ctrl=sh=>[2*sh.m[0]-(sh.a[0]+sh.b[0])/2, 2*sh.m[1]-(sh.a[1]+sh.b[1])/2];   // кривая проходит через m
+  const handles=sh=> sh.t==='arrow'?['a','m','b'] : (sh.t==='ell'||sh.t==='rect')?['a','b'] : sh.t==='num'?['p']:[];
+  function drawShape(sh, withHandles){
+    const w=lw(); g.lineWidth=w; g.strokeStyle=sh.col; g.fillStyle=sh.col; g.lineCap='round'; g.lineJoin='round';
+    g.shadowColor='rgba(0,0,0,.45)'; g.shadowBlur=w*1.2;
+    if(sh.t==='arrow'){ const c=ctrl(sh); g.beginPath(); g.moveTo(...sh.a); g.quadraticCurveTo(c[0],c[1],sh.b[0],sh.b[1]); g.stroke();
+      const an=Math.atan2(sh.b[1]-c[1], sh.b[0]-c[0]), L=w*5; g.beginPath(); g.moveTo(sh.b[0],sh.b[1]); g.lineTo(sh.b[0]-L*Math.cos(an-.45), sh.b[1]-L*Math.sin(an-.45)); g.lineTo(sh.b[0]-L*Math.cos(an+.45), sh.b[1]-L*Math.sin(an+.45)); g.closePath(); g.fill();
+      g.shadowBlur=0; g.font=`bold ${w*4}px sans-serif`; g.fillStyle=sh.col; g.fillText('A', sh.a[0]+w*1.5, sh.a[1]-w*1.5); g.fillText('B', sh.b[0]+w*1.5, sh.b[1]-w*1.5); }
+    else if(sh.t==='ell'){ g.beginPath(); g.ellipse((sh.a[0]+sh.b[0])/2,(sh.a[1]+sh.b[1])/2,Math.abs(sh.b[0]-sh.a[0])/2||1,Math.abs(sh.b[1]-sh.a[1])/2||1,0,0,Math.PI*2); g.stroke(); }
+    else if(sh.t==='rect'){ g.strokeRect(Math.min(sh.a[0],sh.b[0]),Math.min(sh.a[1],sh.b[1]),Math.abs(sh.b[0]-sh.a[0]),Math.abs(sh.b[1]-sh.a[1])); }
+    else if(sh.t==='pen'){ g.beginPath(); sh.pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p)); g.stroke(); }
+    else if(sh.t==='num'){ const r=w*4.2; g.beginPath(); g.arc(sh.p[0],sh.p[1],r,0,Math.PI*2); g.fill(); g.shadowBlur=0; g.fillStyle=sh.col==='#ffffff'||sh.col==='#ffd60a'?'#111':'#fff'; g.font=`bold ${r*1.2}px sans-serif`; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(sh.n),sh.p[0],sh.p[1]+r*.05); g.textAlign='start'; g.textBaseline='alphabetic'; }
+    g.shadowBlur=0;
+    if(withHandles) for(const h of handles(sh)){ const p=sh[h]; g.beginPath(); g.arc(p[0],p[1],w*2.6,0,Math.PI*2); g.fillStyle='#fff'; g.fill(); g.lineWidth=Math.max(2,w*.6); g.strokeStyle='#111'; g.stroke(); }
+  }
+  function draw(withHandles=true){ g.drawImage(img,0,0,cv.width,cv.height); st.shapes.forEach(sh=>drawShape(sh, withHandles && sh===st.sel)); }
+  st.draw=draw;
+  cv.addEventListener('pointerdown',e=>{ e.preventDefault(); cv.setPointerCapture(e.pointerId); const p=P(e), R=22*scale();
+    if(st.sel){ for(const h of handles(st.sel)){ const q=st.sel[h]; if(Math.hypot(q[0]-p[0],q[1]-p[1])<R){ st.drag={sh:st.sel,h}; return; } } }
+    const col=st.col;
+    if(st.tool==='num'){ const sh={t:'num',p,n:++st.n,col}; st.shapes.push(sh); st.sel=sh; st.drag={sh,h:'p'}; draw(); return; }
+    if(st.tool==='pen'){ const sh={t:'pen',pts:[p],col}; st.shapes.push(sh); st.sel=null; st.drag={sh,h:'pen'}; return; }
+    const sh=st.tool==='arrow'?{t:'arrow',a:p,b:p.slice(),m:p.slice(),col,fresh:true}:{t:st.tool,a:p,b:p.slice(),col};
+    st.shapes.push(sh); st.sel=sh; st.drag={sh,h:'b',create:true}; draw(); });
+  cv.addEventListener('pointermove',e=>{ if(!st.drag) return; const p=P(e), {sh,h}=st.drag;
+    if(h==='pen') sh.pts.push(p);
+    else { sh[h]=p; if(sh.t==='arrow' && st.drag.create) sh.m=[(sh.a[0]+sh.b[0])/2,(sh.a[1]+sh.b[1])/2]; }
+    draw(); });
+  const up=()=>{ if(!st.drag) return; const {sh}=st.drag; st.drag=null;
+    if((sh.t==='arrow'||sh.t==='ell'||sh.t==='rect') && Math.hypot(sh.b[0]-sh.a[0],sh.b[1]-sh.a[1])<8*scale()){ st.shapes.splice(st.shapes.indexOf(sh),1); st.sel=null; }
+    if(sh.t==='pen' && sh.pts.length<2) st.shapes.splice(st.shapes.indexOf(sh),1);
+    draw(); };
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+  ov.querySelectorAll('.mk-tools [data-t]').forEach(b=>b.onclick=()=>{ st.tool=b.dataset.t; ov.querySelectorAll('.mk-tools [data-t]').forEach(x=>x.classList.toggle('on',x===b)); });
+  ov.querySelectorAll('.mk-tools [data-c]').forEach(b=>b.onclick=()=>{ st.col=b.dataset.c; if(st.sel){ st.sel.col=st.col; draw(); } ov.querySelectorAll('.mk-tools [data-c]').forEach(x=>x.classList.toggle('on',x===b)); });
+  ov.querySelector('[data-a="undo"]').onclick=()=>{ const sh=st.shapes.pop(); if(sh&&sh.t==='num') st.n--; st.sel=st.shapes[st.shapes.length-1]||null; draw(); };
+  ov.querySelector('[data-a="clear"]').onclick=()=>{ st.shapes=[]; st.sel=null; st.n=0; draw(); };
+  document.getElementById('mkOk').onclick=()=>{
+    if(!st.shapes.length){ ov.querySelector('.mk-hint').textContent='Նախ նշեք ինչ-որ բան նկարի վրա։'; return; }
+    draw(false);
+    cv.toBlob(b=>{ if(!b){ ov.querySelector('.mk-hint').textContent='⚠️ Չհաջողվեց պահել։'; return; }
+      const f=new File([b],'Նշումներ.jpg',{type:'image/jpeg'}); f.annotOf=markLabel(a);
+      markClose(); attachFiles([f]); inp.placeholder='Գրեք, ինչ փոխել նշված տեղերում…'; }, 'image/jpeg', .9);
+  };
+  draw();
+}
+function markClose(){ MK.st=null; const o=document.getElementById('mkOv'); if(o) o.remove(); }
+
 /* Нарисованные, но ещё не утверждённые картинки: номер внутри «вид:герой», чтобы гид понимал «утверди последнюю / вторую». */
 function draftList(){
   const n={}, out=[];
@@ -1335,7 +1434,7 @@ async function uploadPhotos(files){
       const b64 = await photoJpeg(f);
       const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:b64})});
       const d=await r.json(); if(!r.ok||!d.url) continue;
-      const n=(live.assets||[]).filter(a=>a.kind==='photo').length+1, subject='Լուսանկար '+n;
+      const n=(live.assets||[]).filter(a=>a.kind==='photo').length+1, subject=(f.annotOf?'Նշումներ ':'Լուսանկար ')+n;
       live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, t:Date.now()});
       out.push('photo:'+subject);
     }catch(e){}
@@ -1531,7 +1630,7 @@ async function liveFlow(id){
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
       notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
-    chat.innerHTML=saved.html||''; setStage(saved.stage==null?-1:saved.stage); updateModeBadge();
+    chat.innerHTML=saved.html||''; setStage(saved.stage==null?-1:saved.stage); updateModeBadge(); try{ decorateMarks(); }catch(e){}
     sys('💾 Վերականգնված է նախորդ զրույցը');
     if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
     resume=true;
@@ -1615,7 +1714,8 @@ async function liveFlow(id){
       const comment=r.label.replace(/^📎\s*/,'').replace(/^Ռեֆերենս$/,'').trim();
       const saved = (await uploadPhotos(files)).concat(await uploadTracks(files));
       userContent = (await fileBlocks(files)).concat([{type:'text', text:(files.every(isDoc)?'Ահա իմ ֆայլը։':'Ահա իմ ռեֆերենսը։')+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
-        +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')}]);
+        +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')
+        +(files.some(f=>f.annotOf)?' (Written by the app: the attached image is the drawn picture '+files.filter(f=>f.annotOf).map(f=>f.annotOf).join(', ')+' with the user\'s MARKS drawn on it: arrows (A→B, possibly curved: move/turn/direction, or "this goes there"), circles and boxes (this area / this object), numbers (items referred to in the comment), brush strokes. Read the marks together with the comment and propose an edit of that picture: image_job with edit_of = that label, a prompt that describes the change in plain words and positions (never mention marks, arrows or circles in the prompt; the result must not contain them). If a mark is unclear, ask ONE short question first.)':'')}]);
     } else userContent = r.label;
   }
 }
@@ -1761,6 +1861,7 @@ async function drawImage(id, plan, model){
       const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name, refs:plan.refs.map(a=>a.url)};
       live.assets.push(asset);
       row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
+      { const bd=row.querySelector('.card .body'); if(bd) bd.insertAdjacentHTML('beforeend', markBtn(asset)); }
       row.querySelector('img').addEventListener('load',scroll); scroll(); updateModeBadge(); liveSave();
       return asset;
     }
