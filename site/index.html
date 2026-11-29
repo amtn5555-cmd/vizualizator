@@ -258,6 +258,8 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 .inp .send.busy svg{opacity:0}
 .inp .send.busy:after{content:"";position:absolute;inset:9px;border-radius:50%;border:2.5px solid rgba(255,255,255,.55);border-top-color:#fff;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.inp.flash{animation:flash 1.2s ease-out}
+@keyframes flash{0%,40%{border-color:var(--accent);box-shadow:0 0 0 4px rgba(226,104,74,.25)}100%{}}
 </style>
 </head>
 <body>
@@ -392,8 +394,8 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
     if(own||free){
       if(options.length){
         const b=document.createElement('button'); b.className='chip own';
-        b.innerHTML='✍️ Իմ տարբերակը<small>գրեք, թելադրեք կամ կցեք 📎</small>';
-        b.onclick=()=>{ inp.focus(); if(voiceOn||SR) startListen(); };
+        b.innerHTML='✍️ Իմ տարբերակը<small>գրեք ներքևի դաշտում</small>';
+        b.onclick=()=>{ inp.placeholder='Գրեք Ձեր տարբերակը…'; inp.focus(); const box=inp.closest('.inp'); if(box){ box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); } };
         box.appendChild(b);
       }
       inp.disabled=false; inp.placeholder=placeholder; inp.focus({preventScroll:true});
