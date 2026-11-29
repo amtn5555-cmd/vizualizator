@@ -260,6 +260,13 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .inp.flash{animation:flash 1.2s ease-out}
 @keyframes flash{0%,40%{border-color:var(--accent);box-shadow:0 0 0 4px rgba(226,104,74,.25)}100%{}}
+#dropOv{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;background:rgba(251,247,242,.86);pointer-events:none}
+#dropOv.on{display:flex}
+#dropOv div{border:3px dashed var(--accent);border-radius:24px;padding:40px 48px;font-size:22px;font-weight:650;color:var(--accent);text-align:center;background:#fff}
+#dropOv small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px}
+.att .doc-t{width:68px;height:68px;border-radius:12px;border:1px solid #e6ddd2;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;overflow:hidden;padding:2px}
+.att .doc-t small{font-size:9.5px;line-height:1.1;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.media .doc-m{grid-column:1/-1;background:rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;font-size:14px}
 </style>
 </head>
 <body>
@@ -276,7 +283,7 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
     <div class="stages" id="stages"></div>
     <div class="att" id="att" hidden></div>
     <div class="inp">
-      <button class="clip" id="clip" title="Կցել լուսանկար կամ տեսանյութ" aria-label="Կցել"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button><input type="file" id="file" accept="image/*,video/*,audio/*" multiple hidden>
+      <button class="clip" id="clip" title="Կցել լուսանկար կամ տեսանյութ" aria-label="Կցել"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button><input type="file" id="file" accept="image/*,video/*,audio/*,.txt,.md,.fountain,.docx,.pdf,.rtf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
       <input id="inp" placeholder="Ընտրեք պատասխանը ↑" disabled autocomplete="off">
       <button class="mic" id="mic" hidden title="Պատասխանել ձայնով" aria-label="Միկրոֆոն"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
       <button class="send" id="send" disabled aria-label="Ուղարկել"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
@@ -613,14 +620,14 @@ function attachFiles(files){
   if(typeof live!=='undefined' && live.on){
     pendingFiles=(pendingFiles||[]).concat(files); renderAtt();
     inp.disabled=false; sendBtn.disabled=false;
-    inp.placeholder='Մեկնաբանություն լուսանկարին…'; inp.focus({preventScroll:true});
+    inp.placeholder=files.some(isDoc)?'Մեկնաբանություն ֆայլին…':'Մեկնաբանություն լուսանկարին…'; inp.focus({preventScroll:true});
     return;
   }
   const label='📎 Ռեֆերենս'+(files.length>1?` (${files.length})`:'');
   if(ownHandler){ ownHandler(label, extra); }
   else { me(label, extra); say('Ստացա ռեֆերենսը 👍 Կհաշվի առնեմ այն հաջորդ քայլերում։', runId).catch(()=>{}); }
 }
-function mediaHtml(files){ return '<div class="media">'+files.map(f=>{const u=URL.createObjectURL(f);
+function mediaHtml(files){ return '<div class="media">'+files.map(f=>{ if(isDoc(f)) return `<div class="doc-m">📄 ${esc(f.name)}</div>`; const u=URL.createObjectURL(f);
   if(f.type.startsWith('audio')) return `<audio src="${u}" controls preload="metadata" style="width:100%"></audio>`;
   return f.type.startsWith('video')?`<video src="${u}" muted playsinline controls></video>`:`<img src="${u}" alt="">`;}).join('')+'</div>'; }
 /* Прикреплённые фото ждут над полем ввода: можно дописать комментарий, убрать лишнее ✕ и только потом отправить. */
@@ -629,12 +636,33 @@ function renderAtt(){
   if(!fs.length){ box.hidden=true; box.innerHTML=''; return; }
   box.hidden=false;
   box.innerHTML=fs.map((f,i)=>{ const u=URL.createObjectURL(f);
+    if(isDoc(f)) return `<div class="t"><div class="doc-t">📄<small>${esc(f.name)}</small></div><button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`;
     if(f.type.startsWith('audio')) return `<div class="t"><div style="width:68px;height:68px;border-radius:12px;border:1px solid #e6ddd2;display:flex;align-items:center;justify-content:center;font-size:28px;background:#fff">🎵</div><button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`;
     return `<div class="t">${f.type.startsWith('video')?`<video src="${u}" muted></video>`:`<img src="${u}" alt="">`}<button type="button" onclick="dropAtt(${i})" aria-label="Հեռացնել">✕</button></div>`; }).join('')
-    +'<div class="hint2">Գրեք մեկնաբանություն և սեղմեք ➤</div>';
+    +`<div class="hint2">${fs.some(isDoc)?'Ֆայլը կկարդամ։ ':''}Գրեք մեկնաբանություն և սեղմեք ➤</div>`;
 }
 function dropAtt(i){ pendingFiles.splice(i,1); if(!pendingFiles.length) pendingFiles=null; renderAtt(); }
 fileInp.onchange=()=>{ const files=[...fileInp.files]; fileInp.value=''; attachFiles(files); };
+/* Перетаскивание файлов в окно (компьютер) и вставка из буфера: картинка или длинный текст сценария. */
+(function(){
+  let depth=0; const ov=document.createElement('div'); ov.id='dropOv'; ov.innerHTML='<div>📎 Թողեք ֆայլը այստեղ<small>լուսանկար, տեսանյութ, երգ կամ սցենար (txt, docx, pdf)</small></div>'; document.body.appendChild(ov);
+  const hasFiles=e=>e.dataTransfer && [...(e.dataTransfer.types||[])].includes('Files');
+  window.addEventListener('dragenter',e=>{ if(!hasFiles(e)) return; e.preventDefault(); depth++; ov.classList.add('on'); });
+  window.addEventListener('dragover',e=>{ if(!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+  window.addEventListener('dragleave',e=>{ if(!hasFiles(e)) return; depth=Math.max(0,depth-1); if(!depth) ov.classList.remove('on'); });
+  window.addEventListener('drop',e=>{ if(!hasFiles(e)) return; e.preventDefault(); depth=0; ov.classList.remove('on');
+    const files=[...e.dataTransfer.files]; if(!files.length) return;
+    if(inp.disabled && !(typeof live!=='undefined' && live.on)){ heard.textContent='Ֆայլը կարելի է կցել, երբ պատասխանի դաշտը բաց է։'; setTimeout(()=>{heard.textContent='';},4000); return; }
+    attachFiles(files); });
+  inp.addEventListener('paste',e=>{
+    const cd=e.clipboardData; if(!cd) return;
+    const files=[...(cd.files||[])];
+    if(files.length){ e.preventDefault(); attachFiles(files); return; }
+    const t=cd.getData('text/plain')||'';
+    if(t.length>400 || (t.match(/\n/g)||[]).length>=3){   // длинный текст (сценарий): в однострочном поле пропали бы абзацы — прикладываем файлом
+      e.preventDefault(); attachFiles([new File([t],'Տեքստ.txt',{type:'text/plain'})]); }
+  });
+})();
 
 /* ---------- Примеры (нейтральные иллюстрации, только как пример) ---------- */
 const EX = {
@@ -1313,12 +1341,51 @@ function photoJpeg(f){
     im.src=u;
   });
 }
+/* Документы: сценарий в txt / md / fountain / docx / pdf — гид получает сам текст. */
+function isDoc(f){ return /\.(txt|md|markdown|fountain|srt|csv|json|docx|pdf|rtf)$/i.test(f.name||'') || /^text\/|pdf|wordprocessingml|rtf|json/.test(f.type||''); }
+function isPdf(f){ return /pdf/.test(f.type||'') || /\.pdf$/i.test(f.name||''); }
+function isDocx(f){ return /wordprocessingml/.test(f.type||'') || /\.docx$/i.test(f.name||''); }
+async function unzipEntry(buf, want){   // минимальный zip-ридер (docx = zip), без библиотек
+  const dv=new DataView(buf); let eocd=-1;
+  for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-66000);i--) if(dv.getUint32(i,true)===0x06054b50){ eocd=i; break; }
+  if(eocd<0) throw new Error('zip');
+  let p=dv.getUint32(eocd+16,true); const n=dv.getUint16(eocd+10,true), td=new TextDecoder();
+  for(let k=0;k<n;k++){
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), off=dv.getUint32(p+42,true);
+    const name=td.decode(new Uint8Array(buf,p+46,nl));
+    if(name===want){
+      const lnl=dv.getUint16(off+26,true), lel=dv.getUint16(off+28,true), data=new Uint8Array(buf,off+30+lnl+lel,csize);
+      if(method===0) return td.decode(data);
+      const ds=new DecompressionStream('deflate-raw'); const out=new Response(new Blob([data]).stream().pipeThrough(ds));
+      return td.decode(await out.arrayBuffer());
+    }
+    p+=46+nl+el+cl;
+  }
+  throw new Error('no '+want);
+}
+async function docText(f){
+  if(isDocx(f)){
+    const xml=await unzipEntry(await f.arrayBuffer(),'word/document.xml');
+    return xml.replace(/<w:tab\/>/g,'\t').replace(/<w:br[^>]*\/>/g,'\n').replace(/<\/w:p>/g,'\n').replace(/<[^>]+>/g,'')
+      .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&').replace(/\n{3,}/g,'\n\n').trim();
+  }
+  let t=await f.text();
+  if(/\.rtf$/i.test(f.name||'')) t=t.replace(/\\par[d]?/g,'\n').replace(/\{\\\*[^}]*\}/g,'').replace(/\\[a-z]+-?\d* ?/gi,'').replace(/[{}]/g,'');
+  return t.trim();
+}
 async function fileBlocks(files){
   const blocks=[];
   for(const f of files){
     if(f.type.startsWith('image/') && /jpeg|png|gif|webp/.test(f.type)){
       const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
       blocks.push({type:'image', source:{type:'base64', media_type:f.type, data:b64}});
+    } else if(isPdf(f) && f.size<20e6){
+      const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+      blocks.push({type:'text', text:`(Օգտատերը կցեց ֆայլ՝ ${f.name})`});
+      blocks.push({type:'document', source:{type:'base64', media_type:'application/pdf', data:b64}, title:f.name});
+    } else if(isDoc(f)){
+      let t=''; try{ t=await docText(f); }catch(e){ t=''; }
+      blocks.push({type:'text', text: t ? `(Օգտատերը կցեց ֆայլ՝ ${f.name}. Ահա դրա տեքստը՝)\n\n${t.slice(0,80000)}${t.length>80000?'\n…(կտրված է)':''}` : `(Օգտատերը կցեց ֆայլ՝ ${f.name}, բայց տեքստը չհաջողվեց կարդալ։ Խնդրիր այն պատճենել և տեղադրել կամ պահել որպես .docx կամ .txt)`});
     } else blocks.push({type:'text', text:`(Օգտատերը կցեց ֆայլ՝ ${f.name}, ${f.type||'անհայտ տեսակ'})`});
   }
   return blocks;
@@ -1350,7 +1417,7 @@ async function liveRender(id, p, fresh){
 /* ключ сохранения — свой у каждого проекта: saveKey() */
 function stripImgs(msgs){
   return msgs.map(m=> Array.isArray(m.content) && m.role==='user'
-    ? {...m, content:m.content.map(b=> b.type==='image' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր նկար՝ ռեֆերենս։)'} : b)} : m);
+    ? {...m, content:m.content.map(b=> b.type==='image' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր նկար՝ ռեֆերենս։)'} : b.type==='document' ? {type:'text', text:'(Այստեղ օգտատերը կցել էր PDF ֆայլ։)'} : b)} : m);
 }
 function chatSnapshot(){
   const c=chat.cloneNode(true);
@@ -1530,7 +1597,7 @@ async function liveFlow(id){
       const files=pendingFiles; pendingFiles=null; renderAtt();
       const comment=r.label.replace(/^📎\s*/,'').replace(/^Ռեֆերենս$/,'').trim();
       const saved = (await uploadPhotos(files)).concat(await uploadTracks(files));
-      userContent = (await fileBlocks(files)).concat([{type:'text', text:'Ահա իմ ռեֆերենսը։'+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
+      userContent = (await fileBlocks(files)).concat([{type:'text', text:(files.every(isDoc)?'Ահա իմ ֆայլը։':'Ահա իմ ռեֆերենսը։')+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
         +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')}]);
     } else userContent = r.label;
   }
