@@ -318,22 +318,26 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 
 <script>
 
+/* n — номер шага в методике гида (поле stage в его ответе). Реквизит — отдельный шаг 3.5: так номера остальных шагов
+   и уже начатые проекты не сдвигаются. На экране шаги нумеруются подряд (1–9) по порядку в этом списке. */
 const STAGES = [
-  {ic:"✍️", t:"Սցենար", d:"Գաղափարը դառնում է պատմություն՝ սկիզբ, շրջադարձ, ավարտ, հերոսների խոսքեր։",
+  {n:1, ic:"✍️", t:"Սցենար", d:"Գաղափարը դառնում է պատմություն՝ սկիզբ, շրջադարձ, ավարտ, հերոսների խոսքեր։",
    long:"Դուք պատմում եք գաղափարը Ձեր բառերով։ Ես հարցեր եմ տալիս և գրում եմ վայրկյան առ վայրկյան պլանը՝ ինչ է կատարվում, ով ինչ է ասում, ինչով է ավարտվում։ Ոչինչ չենք նկարում, մինչև Դուք «այո» չասեք սցենարին։"},
-  {ic:"🧑", t:"Կերպարներ", d:"Յուրաքանչյուր հերոսի դեմքն ու հագուստը, որպեսզի նա բոլոր կադրերում նույնը լինի։",
+  {n:2, ic:"🧑", t:"Կերպարներ", d:"Յուրաքանչյուր հերոսի դեմքն ու հագուստը, որպեսզի նա բոլոր կադրերում նույնը լինի։",
    long:"Յուրաքանչյուր հերոսի համար պատրաստում ենք «նմուշ»՝ դեմքը մոտիկից և ամբողջ հասակով, մոխրագույն ֆոնի վրա։ Գեներատորը դեմքը վերցնում է միայն այստեղից, ուստի հերոսը կադրից կադր չի փոխվում։"},
-  {ic:"🏛️", t:"Լոկացիաներ", d:"Գործողության վայրերը և կարևոր առարկաները։",
-   long:"Սենյակ, փողոց, սրճարան. յուրաքանչյուր վայր նկարում ենք մեկ նկարով։ Կարևոր առարկաները (մատանի, լուսանկար, հեռախոս) նույնպես առանձին, որպեսզի ամենուր նույնը լինեն։"},
-  {ic:"🎞️", t:"Կադրեր", d:"Ռասկադրովկա՝ ինչ պլաններից է բաղկացած յուրաքանչյուր տեսարան։",
+  {n:3, ic:"🏛️", t:"Լոկացիաներ", d:"Գործողության վայրերը՝ տուն, փողոց, սրճարան։",
+   long:"Սենյակ, փողոց, սրճարան. յուրաքանչյուր վայր նկարում ենք մեկ նկարով՝ առանց մարդկանց, օրվա ճիշտ լույսով։ Հետո վայրը բոլոր կադրերում նույնն է մնում։"},
+  {n:3.5, ic:"👜", t:"Առարկաներ", d:"Պատմության կարևոր առարկաները՝ մատանի, լուսանկար, ճամպրուկ։",
+   long:"Յուրաքանչյուր կարևոր առարկա նկարում ենք առանձին՝ մոխրագույն ֆոնի վրա։ Գեներատորը առարկան վերցնում է հենց այստեղից, ուստի կադրից կադր չի փոխվում։"},
+  {n:4, ic:"🎞️", t:"Կադրեր", d:"Ռասկադրովկա՝ ինչ պլաններից է բաղկացած յուրաքանչյուր տեսարան։",
    long:"Տեսարանը բաժանում ենք պլանների՝ ընդհանուր, միջին, խոշոր։ Յուրաքանչյուրի համար գրում ենք՝ որտեղ է կանգնած հերոսը, ինչ է անում և քանի վայրկյան։ Ստուգում ենք մոնտաժի կանոնները, որպեսզի հետո ամեն ինչ կպչի։"},
-  {ic:"🎧", t:"Ձայներ", d:"Հերոսների խոսքը ձայնագրում ենք պրևիզից առաջ։",
+  {n:5, ic:"🎧", t:"Ձայներ", d:"Հերոսների խոսքը ձայնագրում ենք պրևիզից առաջ։",
    long:"Յուրաքանչյուր հերոսի համար ընտրում եք ձայնը լսելով, և այն միշտ նույնն է։ Երկխոսությունը ձայնագրում ենք նախքան պրևիզը. հետո տեսարանի ժամանակը կառուցվում է հենց այս ձայնագրություններից, և շուրթերը համընկնում են խոսքին։ Ավելի քիչ սխալ՝ ավելի քիչ թանկ գեներացիա։"},
-  {ic:"🧊", t:"Պրևիզ", d:"Սևագիր 3D-տեսանյութ՝ շարժում և տեսախցիկ՝ առանց գեղեցկության։",
+  {n:6, ic:"🧊", t:"Պրևիզ", d:"Սևագիր 3D-տեսանյութ՝ շարժում և տեսախցիկ՝ առանց գեղեցկության։",
    long:"Պարզ ֆիգուրները շարժվում են տեսարանում պատրաստի ձայնի ներքո՝ այնպես, ինչպես կշարժվեն հերոսները։ Այսպես ռիթմն ու տեսախցիկը երևում են մինչև թանկ գեներացիաները։ Եթե ինչ-որ բան այն չէ, այստեղ ուղղում ենք անվճար։"},
-  {ic:"🎬", t:"Անիմացիա", d:"Իրական տեսանյութեր՝ նմուշներից, լոկացիաներից և պրևիզից։",
+  {n:7, ic:"🎬", t:"Անիմացիա", d:"Իրական տեսանյութեր՝ նմուշներից, լոկացիաներից և պրևիզից։",
    long:"Հավաքում ենք հենակետային կադրը (հերոսը լոկացիայում) և գործարկում վիդեո-գեներատորը։ Յուրաքանչյուր գեներացիա վճարովի է, ուստի գործարկելուց առաջ ես միշտ ցույց եմ տալիս գինը և սպասում Ձեր «այո»-ին։"},
-  {ic:"✂️", t:"Մոնտաժ", d:"Միացնում ենք պլանները, ձայները, աղմուկներն ու երաժշտությունը։",
+  {n:8, ic:"✂️", t:"Մոնտաժ", d:"Միացնում ենք պլանները, ձայները, աղմուկներն ու երաժշտությունը։",
    long:"Պլանները դասավորում ենք հերթականությամբ, ավելացնում ձայնն ու երաժշտությունը, ստուգում ռիթմը։ Արդյունքում՝ պատրաստի հոլովակ սոցցանցերի կամ ցուցադրության համար։"}
 ];
 
@@ -348,6 +352,10 @@ function renderStages(){
   const now = document.querySelector('.pill.now'); if(now) now.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
 }
 function setStage(i){curStage=i;renderStages();}
+/* Номер шага из ответа гида → место в списке шагов (незнакомый номер — ближайший меньший). */
+function stageIdx(n){ n=Number(n); let k=-1; if(!isFinite(n)) return k; STAGES.forEach((s,i)=>{ if(s.n<=n) k=i; }); return k; }
+/* Сохранённый проект: до появления шага «Առարկաներ» шагов было 8 — сдвигаем старый номер места. */
+function stageFix(o){ if(!o || o.stage==null) return -1; return o.sv>=2 ? o.stage : (o.stage>=3 ? o.stage+1 : o.stage); }
 function openStage(i){
   const s=STAGES[i]; const rec = (typeof stageRecord==='function' && live.on) ? stageRecord(i) : '';
   const about=`<p><b>${s.d}</b></p><p>${s.long}</p>`;
@@ -766,10 +774,11 @@ const ICONS = {
   previz:[['p',[30,38,50,28,70,38,50,48],true],['l',30,38,30,64],['l',70,38,70,64],['l',50,48,50,74],['p',[30,64,50,74,70,64]]],
   anim:[['c',50,50,32],['p',[42,34,66,50,42,66],true]],
   sound:[['l',18,44,18,56],['l',28,34,28,66],['l',38,24,38,76],['l',48,38,48,62],['l',58,28,58,72],['l',68,40,68,60],['l',78,46,78,54]],
+  prop:[['r',22,40,56,38],['a',50,40,13,Math.PI,Math.PI*2],['l',22,56,78,56],['r',45,51,10,10]],
   edit:[['l',12,34,40,34],['l',46,34,88,34],['l',12,50,30,50],['l',36,50,70,50],['l',76,50,88,50],['l',12,66,56,66],['l',62,66,88,66],['l',52,22,52,78]],
   orb:[['c',50,50,30],['c',50,50,18],['f',50,50,8]],
 };
-const ICON_ORDER=['script','chars','loc','shots','sound','previz','anim','edit'];
+const ICON_ORDER=['script','chars','loc','prop','shots','sound','previz','anim','edit'];
 const icon=(k,seed)=>particleSVG(ICONS[k],{density:.9,dust:14,seed:seed||3,links:true});
 STAGES.forEach((s,i)=>{ s.ic = icon(ICON_ORDER[i], i+11); });
 const EXP = (prims,seed)=>particleSVG(prims,{w:400,h:250,density:.6,dust:160,seed,size:.5});
@@ -807,7 +816,7 @@ function saveKey(){ return 'viz_p_'+curProj(); }
 function showTitle(){ const el=document.querySelector('header .sub'); if(el) el.textContent = live.on && live.title ? '📁 '+live.title : 'AI-վիդեոյի ուղեցույց · նախատիպ'; }
 function openProjects(){
   const cur=curProj(); const l=projList();
-  const item=p=>`<div class="pitem ${p.id===cur?'cur':''}" onclick="switchProject('${p.id}')"><div class="pt"><b>${esc(p.title||'Անանուն նախագիծ')}</b><small>${p.stage>=0&&STAGES[p.stage]?'Քայլ '+(p.stage+1)+'․ '+STAGES[p.stage].t:'Սկիզբ'} · ${new Date(p.t).toLocaleDateString('ru')}</small></div>${p.id===cur?'<span>●</span>':''}<button class="del" title="Ջնջել" onclick="event.stopPropagation();delProject('${p.id}')">🗑</button></div>`;
+  const item=p=>`<div class="pitem ${p.id===cur?'cur':''}" onclick="switchProject('${p.id}')"><div class="pt"><b>${esc(p.title||'Անանուն նախագիծ')}</b><small>${stageFix(p)>=0&&STAGES[stageFix(p)]?'Քայլ '+(stageFix(p)+1)+'․ '+STAGES[stageFix(p)].t:'Սկիզբ'} · ${new Date(p.t).toLocaleDateString('ru')}</small></div>${p.id===cur?'<span>●</span>':''}<button class="del" title="Ջնջել" onclick="event.stopPropagation();delProject('${p.id}')">🗑</button></div>`;
   document.getElementById('sheetBody').innerHTML=`<h3>📁 Նախագծեր</h3><div class="plist">${l.map(item).join('')}</div><button class="pbtn" onclick="shareProject()">📱 Շարունակել այլ սարքում</button><button class="pbtn" onclick="newProject()">＋ Նոր նախագիծ</button>`;
   document.getElementById('sheetBg').style.display='block';
   requestAnimationFrame(()=>document.getElementById('sheet').classList.add('open'));
@@ -859,9 +868,10 @@ function openScript(){
 }
 function stageRecord(i){
   let h='';
-  const story = i===0 && live.lastStory;
-  if(i===0 && !story && (live.title||live.format)) h+=`<div class="rec"><b>📁 Նախագիծ</b>${live.title?esc(live.title):''}${live.format?' · ձևաչափ '+esc(live.format):''}</div>`;
-  const n=live.notes&&live.notes[i+1];
+  const sn=(STAGES[i]||{}).n;
+  const story = sn===1 && live.lastStory;
+  if(sn===1 && !story && (live.title||live.format)) h+=`<div class="rec"><b>📁 Նախագիծ</b>${live.title?esc(live.title):''}${live.format?' · ձևաչափ '+esc(live.format):''}</div>`;
+  const n=live.notes&&live.notes[sn];
   if(n&&n.text&&!story) h+=`<div class="rec"><b>✅ ${esc(n.title||'Հաստատված է')}</b><div>${md(n.text)}</div></div>`;
   if(story){
     const ok=live.turns.some(t=>t&&t.story_status==='approved');
@@ -873,19 +883,19 @@ function stageRecord(i){
       <button type="button" class="scr-btn" onclick="openScript()">📄 Բացել սցենարը</button></div>`;
   }
   const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
-  if(i===4 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
+  if(sn===5 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
   /* В записи шага — только итог: последняя утверждённая версия каждой картинки. Присланные фото, пометки и черновики сюда не попадают. */
-  const kinds = i===1?['face','look','sheet']:i===2?['location','prop']:i===5?['scheme','keyframe']:[];
-  if(i===5 && pvzScheme()) h+=`<div class="rec"><b>🎬 Պրևիզ ${live.previzOk?'· հաստատված ✅':''}</b><button type="button" class="scr-btn" onclick="closeSheet();openPreviz()">▶️ Բացել պրևիզը</button></div>`;
+  const kinds = sn===2?['face','look','sheet']:sn===3?['location']:sn===3.5?['prop']:sn===6?['scheme','keyframe']:[];
+  if(sn===6 && pvzScheme()) h+=`<div class="rec"><b>🎬 Պրևիզ ${live.previzOk?'· հաստատված ✅':''}</b><button type="button" class="scr-btn" onclick="closeSheet();openPreviz()">▶️ Բացել պրևիզը</button></div>`;
   const last=new Map();
   for(const a of (live.assets||[])) if(a.approved&&kinds.includes(a.kind)) last.set(a.kind+':'+a.subject, a);
   const imgs=[...last.values()];
   const th=(a,cap)=>`<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt=""><span>${esc(cap)}</span></a>`;
-  if(imgs.length && i===1){
+  if(imgs.length && sn===2){
     const heroes=[...new Set(imgs.map(a=>a.subject))];
     h+=`<div class="rec"><b>🖼 Հաստատված հերոսներ</b>${heroes.map(s=>`<div class="hero-g"><div class="hero-n">${esc(s)}</div><div class="thumbs">${kinds.map(k=>last.get(k+':'+s)).filter(Boolean).map(a=>th(a,KIND_HY[a.kind]||a.kind)).join('')}</div></div>`).join('')}</div>`;
   }
-  else if(imgs.length) h+=`<div class="rec"><b>🖼 Հաստատված նկարներ</b><div class="thumbs">${imgs.map(a=>th(a,(KIND_HY[a.kind]||a.kind)+' · '+a.subject)).join('')}</div></div>`;
+  else if(imgs.length) h+=`<div class="rec"><b>🖼 ${sn===3?'Հաստատված վայրեր':sn===3.5?'Հաստատված առարկաներ':'Հաստատված նկարներ'}</b><div class="thumbs">${imgs.map(a=>th(a,(sn===3||sn===3.5)?a.subject:(KIND_HY[a.kind]||a.kind)+' · '+a.subject)).join('')}</div></div>`;
   return h;
 }
 let pendingFiles = null;
@@ -909,7 +919,7 @@ function projectMemory(){
   if(live.format) L.push('Format: '+live.format);
   const st=(live.turns||[]).map(t=>t&&t.story_status).filter(s=>s&&s!=='none').pop();
   if(live.lastStory) L.push('Story ('+(st||'draft')+'), full current text:\n'+cut(live.lastStory,12000));
-  for(let s=1;s<=8;s++){ const n=live.notes&&live.notes[s]; if(n&&n.text) L.push('Stage '+s+' record'+(n.title?' ('+n.title+')':'')+':\n'+cut(n.text,4000)); }
+  for(const s of STAGES.map(x=>x.n)){ const n=live.notes&&live.notes[s]; if(n&&n.text) L.push('Stage '+s+' record'+(n.title?' ('+n.title+')':'')+':\n'+cut(n.text,4000)); }
   const pr=[];
   for(const a of (live.assets||[])){
     if(!a.approved || !['face','look','sheet','prop','location','keyframe'].includes(a.kind)) continue;
@@ -1580,9 +1590,9 @@ async function fileBlocks(files){
   return blocks;
 }
 async function liveRender(id, p, fresh){
-  if(p.stage>=1) setStage(Math.min(p.stage,8)-1); else setStage(-1);
+  if(p.stage>=1) setStage(stageIdx(Math.min(p.stage,8))); else setStage(-1);
   if(fresh){
-    if(p.notes && p.notes.stage>=1 && p.notes.stage<=8 && p.notes.text && p.notes.text.trim()) live.notes[p.notes.stage]={title:p.notes.title||'', text:p.notes.text};
+    if(p.notes && STAGES.some(s=>s.n===p.notes.stage) && p.notes.text && p.notes.text.trim()) live.notes[p.notes.stage]={title:p.notes.title||'', text:p.notes.text};
     if(p.project_title && p.project_title.trim()) live.title=p.project_title.trim().slice(0,60);
     if(p.project_format) live.format=p.project_format;
     showTitle();
@@ -1624,14 +1634,14 @@ const IDB={ db:null,
   async del(k){ try{ const db=await this.open(); db.transaction('p','readwrite').objectStore('p').delete(k); }catch(e){} } };
 let lastSaved=null, saveWarned=false;
 function liveSave(){
-  const data={msgs:stripImgs(live.msgs), turns:live.turns, storyV:live.storyV, lastStory:live.lastStory, cost:live.cost||0, tok:live.tok||0, stage:curStage,
+  const data={msgs:stripImgs(live.msgs), turns:live.turns, storyV:live.storyV, lastStory:live.lastStory, cost:live.cost||0, tok:live.tok||0, stage:curStage, sv:2,
     notes:live.notes, assets:live.assets, format:live.format, title:live.title, previzOk:!!live.previzOk, html:chatSnapshot(), t:Date.now()};
   lastSaved=data; const key=saveKey();
   let lsOk=false;
   try{ localStorage.setItem(key, JSON.stringify(data)); lsOk=true; }
   catch(e){ try{ localStorage.setItem(key, JSON.stringify({...data, html:''})); lsOk=true; }catch(e2){ try{ localStorage.removeItem(key); }catch(e3){} } }   // старую копию убираем, чтобы она не «победила» при загрузке
   IDB.set(key, JSON.parse(JSON.stringify(data))).catch(()=>{ if(!lsOk && !saveWarned){ saveWarned=true; sys('⚠️ Զրույցը այս սարքում չի պահպանվում (հիշողությունը լցված է)։ Այն պահվում է միայն սերվերում։'); } });
-  const l=projList(), it=l.find(x=>x.id===curProj()); if(it){ it.title=live.title||it.title; it.t=Date.now(); it.stage=curStage; projSaveList(l); }
+  const l=projList(), it=l.find(x=>x.id===curProj()); if(it){ it.title=live.title||it.title; it.t=Date.now(); it.stage=curStage; it.sv=2; projSaveList(l); }
   if(liveServer()) cloudSoon();
 }
 /* ---------- Облако: тот же проект на другом устройстве по ссылке ---------- */
@@ -1658,7 +1668,7 @@ async function cloudPull(){
     if(d && d.turns && d.turns.length && (!loc || (d.t||0)>(loc.t||0))){
       try{ await IDB.set(saveKey(), d); }catch(e){}
       try{ localStorage.setItem(saveKey(), JSON.stringify(d)); }catch(e){ try{ localStorage.removeItem(saveKey()); }catch(e2){} }
-      const l=projList(), x=l.find(p=>p.id===it.id); if(x){ x.title=d.title||x.title; x.t=d.t||Date.now(); x.stage=d.stage==null?-1:d.stage; projSaveList(l); }
+      const l=projList(), x=l.find(p=>p.id===it.id); if(x){ x.title=d.title||x.title; x.t=d.t||Date.now(); x.stage=stageFix(d); x.sv=2; projSaveList(l); }
     }
   }catch(e){}
 }
@@ -1703,7 +1713,7 @@ async function liveFlow(id){
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
       notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
-    chat.innerHTML=saved.html||''; setStage(saved.stage==null?-1:saved.stage); updateModeBadge(); try{ decorateMarks(); }catch(e){}
+    chat.innerHTML=saved.html||''; setStage(stageFix(saved)); updateModeBadge(); try{ decorateMarks(); }catch(e){}
     sys('💾 Վերականգնված է նախորդ զրույցը');
     if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
     resume=true;
@@ -2054,7 +2064,7 @@ const NODES = {
   return state.exp===2 ? 'tourShort' : 'tour';
  },
  async tour(id){
-  await say('Հիանալի է, ուրեմն սկզբում կարճ ցույց տամ ամբողջ ճանապարհը։ Ցանկացած AI-տեսանյութ պատրաստվում է <b>8 քայլով</b>, ինչպես իսկական կինոյում.', id);
+  await say('Հիանալի է, ուրեմն սկզբում կարճ ցույց տամ ամբողջ ճանապարհը։ Ցանկացած AI-տեսանյութ պատրաստվում է <b>9 քայլով</b>, ինչպես իսկական կինոյում.', id);
   await card(`<div class="body" style="padding-bottom:0"><span class="tag">Ճանապարհ՝ գաղափարից մինչև հոլովակ</span></div><ul class="road">${
     STAGES.map((s,i)=>`<li class="tap" onclick="openStage(${i})"><div class="ic">${s.ic}</div><div style="flex:1"><div class="t">${i+1}. ${s.t}</div><div class="d">${s.d}</div></div><div class="chev">›</div></li>`).join('')}</ul>`, id);
   await say('Սեղմեք ցանկացած քայլի վրա՝ այս ցուցակում կամ ներքևում, և ես մանրամասն կպատմեմ։ Մենք հաջորդ քայլին անցնում ենք միայն այն ժամանակ, երբ Դուք ինքներդ ասեք։ Իսկ եթե մտափոխվեք, սեղմեք <b>↩ Հետ</b>՝ նախորդ պատասխանը փոխելու համար։', id);
@@ -2318,8 +2328,8 @@ makeStage('loc',2,{
   resTitle:'Ձեր լոկացիան', check:'Այսպիսի՞ն եք պատկերացնում վայրը։',
   done:'Լոկացիան պատրաստ է ✅ Անցնե՞նք հաջորդ քայլին՝ <b>կադրեր</b>։', goLabel:'Այո, անցնենք կադրերին', next:'shIntro',
 });
-makeStage('sh',3,{
-  intro:'🎞️ <b>Քայլ 4. Կադրեր։</b> Տեսարանը բաժանում ենք պլանների՝ ընդհանուր, միջին, խոշոր։ Օրինակ՝ ահա, թե ինչ տեսք ունի ռասկադրովկան.',
+makeStage('sh',4,{
+  intro:'🎞️ <b>Քայլ 5. Կադրեր։</b> Տեսարանը բաժանում ենք պլանների՝ ընդհանուր, միջին, խոշոր։ Օրինակ՝ ահա, թե ինչ տեսք ունի ռասկադրովկան.',
   ex:`<div class="body"><table class="shots"><tr><td>Պլան 1 · 4 վ</td><td>Ընդհանուր։ Հերոսը մտնում է։</td></tr><tr><td>Պլան 2 · 3 վ</td><td>Միջին։ Նկատում է ինչ-որ բան։</td></tr><tr><td>Պլան 3 · 4 վ</td><td>Խոշոր։ Դեմքի արտահայտություն։</td></tr></table></div>`,
   exCap:'Սա միայն օրինակ է։ Ձեր պլանները կկազմվեն Ձեր սցենարից։',
   ask:'Կա՞ արդյոք կոնկրետ պահ, որը պետք է անպայման լինի կադրում։ Նկարագրեք կամ կցեք օրինակ 📎։',
@@ -2328,16 +2338,16 @@ makeStage('sh',3,{
   resTitle:'Ձեր ռասկադրովկան', check:'Պլանների բաժանումը ճի՞շտ է։',
   done:'Կադրերը պատրաստ են ✅ Անցնե՞նք <b>ձայներին</b>։ Խոսքը ձայնագրում ենք պրևիզից առաջ։', goLabel:'Այո, անցնենք ձայներին', next:'snd',
 });
-makeStage('pv',5,{
-  intro:'🧊 <b>Քայլ 6. Պրևիզ։</b> Պարզ ֆիգուրները պատրաստի ձայնի ներքո ցույց են տալիս, թե ինչպես են շարժվում հերոսներն ու տեսախցիկը։ Սա անվճար է, և սխալները միանգամից երևում են։',
+makeStage('pv',6,{
+  intro:'🧊 <b>Քայլ 7. Պրևիզ։</b> Պարզ ֆիգուրները պատրաստի ձայնի ներքո ցույց են տալիս, թե ինչպես են շարժվում հերոսներն ու տեսախցիկը։ Սա անվճար է, և սխալները միանգամից երևում են։',
   ex:EX.previz, exCap:'Սա միայն օրինակ է՝ կապույտ ֆիգուրները հերոսներն են, կետագիծը՝ տեսախցիկի շարժումը։',
   ask:'Ինչպե՞ս պետք է շարժվի տեսախցիկը։ Նկարագրեք կամ կցեք օրինակ 📎։',
   ph:'Օրինակ՝ դանդաղ մոտենում է հերոսին', quick:['Անշարժ','Դանդաղ մոտենում է','Հետևում է հերոսին'],
   resTitle:'Ձեր պրևիզը', check:'Շարժումը ճի՞շտ է։',
   done:'Պրևիզը պատրաստ է ✅ Անցնե՞նք <b>անիմացիային</b>՝ իրական տեսանյութին։', goLabel:'Այո, անցնենք անիմացիային', next:'anIntro',
 });
-makeStage('an',6,{
-  intro:'🎬 <b>Քայլ 7. Անիմացիա։</b> Հիմա նմուշներից, լոկացիայից և պրևիզից պատրաստում ենք իրական տեսանյութ։ Յուրաքանչյուր գեներացիա վճարովի է, ուստի միշտ նախ ցույց եմ տալիս գինը։',
+makeStage('an',7,{
+  intro:'🎬 <b>Քայլ 8. Անիմացիա։</b> Հիմա նմուշներից, լոկացիայից և պրևիզից պատրաստում ենք իրական տեսանյութ։ Յուրաքանչյուր գեներացիա վճարովի է, ուստի միշտ նախ ցույց եմ տալիս գինը։',
   ex:EX.anim, exCap:'Այստեղ կհայտնվի Ձեր տեսանյութը։',
   ask:'Ինչ-որ բան կա՞, որ կարևոր է հենց շարժման մեջ՝ էմոցիա, ժեստ, արագություն։ Կամ կցեք օրինակ 📎։',
   ph:'Օրինակ՝ հերոսը դանդաղ շրջվում է դեպի տեսախցիկը', quick:['Ոչ, ամեն ինչ պարզ է'],
@@ -2347,8 +2357,8 @@ makeStage('an',6,{
 });
 Object.assign(NODES, {
  async snd(id){
-  setStage(4);
-  await say('🎧 <b>Քայլ 5. Ձայներ։</b> Հերոսների խոսքը ձայնագրում ենք <b>պրևիզից առաջ</b>. հետո տեսարանի ժամանակն ու տեսախցիկը կկառուցենք հենց այս ձայնագրություններից, և թանկ տեսագեներացիաները կստացվեն առաջին անգամից։ Աղմուկներն ու երաժշտությունը կավելացնենք մոնտաժում։ Տեսարանում ո՞վ է խոսում։', id);
+  setStage(5);
+  await say('🎧 <b>Քայլ 6. Ձայներ։</b> Հերոսների խոսքը ձայնագրում ենք <b>պրևիզից առաջ</b>. հետո տեսարանի ժամանակն ու տեսախցիկը կկառուցենք հենց այս ձայնագրություններից, և թանկ տեսագեներացիաները կստացվեն առաջին անգամից։ Աղմուկներն ու երաժշտությունը կավելացնենք մոնտաժում։ Տեսարանում ո՞վ է խոսում։', id);
   state.sound = await ask(['Հերոսները խոսում են','Կադրից դուրս ձայն (հաղորդավար)','Խոսք չկա'], id);
   await say('Կարող եք կցել ձայնի օրինակ 📎, և ես կառաջարկեմ նմանատիպ ձայներ լսելու համար։ Ձայները պատրաստ են ✅ Անցնե՞նք <b>պրևիզին</b>։', id);
   const r = await askR([{label:'Այո, անցնենք պրևիզին',primary:true,value:'go'}], id);
@@ -2356,9 +2366,9 @@ Object.assign(NODES, {
   return 'pvIntro';
  },
  async edit(id){
-  setStage(7);
-  await say('✂️ <b>Քայլ 8. Մոնտաժ։</b> Միացնում ենք պլաններն ու ձայնը, և հոլովակը պատրաստ է 🎉', id);
   setStage(8);
+  await say('✂️ <b>Քայլ 9. Մոնտաժ։</b> Միացնում ենք պլաններն ու ձայնը, և հոլովակը պատրաստ է 🎉', id);
+  setStage(9);
   await card(`<div class="body"><h4>🎉 Դուք անցաք ամբողջ ճանապարհը</h4><ul class="road" style="padding:0">${
     STAGES.map((s,i)=>`<li class="tap" style="padding:6px 4px" onclick="openStage(${i})"><div class="ic">✅</div><div class="t" style="flex:1">${s.t}</div><div class="chev">›</div></li>`).join('')}</ul>
     <div class="cap">Սա նախատիպ է։ Աշխատող տարբերակում յուրաքանչյուր քայլում Վիզուալիզատորը կտա իրական պատասխաններ և իրական գեներացիաներ։</div></div>`, id);
