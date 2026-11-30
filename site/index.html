@@ -134,6 +134,11 @@ details.why[open]>summary:after{transform:rotate(180deg)}
 .ref-add{display:inline-block;margin-top:10px;font-size:13.5px;color:var(--accent);border:1.5px dashed var(--accent);border-radius:12px;padding:6px 12px;cursor:pointer;background:#fff}
 .ref-pick{margin-top:8px}
 .ref-pick .base-grid img{height:120px}
+.ref-sec{border:1px solid #f3c9b8;border-radius:12px;background:#fff;margin-top:6px;padding:0 12px}
+.ref-sec>summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:14px}
+.ref-sec>summary small{font-weight:400;color:var(--muted)}
+.ref-sec[open]{padding-bottom:12px}
+.ref-sec .base-grid{margin-top:2px}
 .row:has(~ .row) .ref-x,.row:has(~ .row) .ref-add,.row:has(~ .row) .ref-pick{display:none}
 .typing{display:inline-flex;gap:4px;padding:14px 16px}
 .typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
@@ -2014,7 +2019,15 @@ function refEdit(act, code){
     if(!box.hidden){ box.hidden=true; return; }
     ensureCodes(); const used=new Set(plan.refs.map(a=>a.url));
     const cand=(live.assets||[]).filter(a=>a.url && a.code && a.kind!=='track' && a.kind!=='scheme' && !/^data:/.test(a.url) && !/^Նշումներ /.test(a.subject) && (a.kind==='photo'||a.approved) && !used.has(a.url) && (used.add(a.url),true));
-    box.innerHTML = cand.length ? '<div class="cap">Ընտրեք նմուշը՝</div><div class="base-grid">'+cand.map(a=>`<a href="#" onclick="event.preventDefault();refEdit('add',${a.code})"><img src="${esc(a.url)}" alt=""><span>${esc(a.kind==='photo' ? (/^Լուսանկար \d+$/.test(a.subject)?'Լուսանկար':a.subject) : (KIND_HY[a.kind]||a.kind)+' · '+a.subject)}</span></a>`).join('')+'</div>'
+    // Картинок в проекте много, поэтому они лежат по разделам; раздел открывается по нажатию (одновременно открыт один).
+    const cell=a=>`<a href="#" onclick="event.preventDefault();refEdit('add',${a.code})"><img src="${esc(a.url)}" alt="" loading="lazy"><span>${esc(a.kind==='photo' ? (/^Լուսանկար \d+$/.test(a.subject)?'Լուսանկար':a.subject) : (KIND_HY[a.kind]||a.kind)+' · '+a.subject)}</span></a>`;
+    const HERO=['face','look','sheet'];
+    const secs=[['Կերպարներ',a=>HERO.includes(a.kind)],['Լոկացիաներ',a=>a.kind==='location'],['Առարկաներ',a=>a.kind==='prop'],['Կադրեր',a=>a.kind==='keyframe'],
+      ['Պրևիզ',a=>a.kind==='photo'&&!!a.previz],['Ձեր լուսանկարները',a=>a.kind==='photo'&&!a.previz]]
+      .map(([t,f])=>[t,cand.filter(f)]).filter(x=>x[1].length);
+    for(const x of secs){ if(x[0]!=='Կերպարներ') continue;   // картинки одного героя рядом: лицо, облик, лист
+      const names=[...new Set(x[1].map(a=>a.subject))]; x[1].sort((u,v)=>names.indexOf(u.subject)-names.indexOf(v.subject) || HERO.indexOf(u.kind)-HERO.indexOf(v.kind)); }
+    box.innerHTML = secs.length ? '<div class="cap">Ընտրեք բաժինը, հետո՝ նմուշը՝</div>'+secs.map(([t,l])=>`<details class="ref-sec" name="refsec"${secs.length===1?' open':''}><summary>${t} <small>· ${l.length}</small></summary><div class="base-grid">${l.map(cell).join('')}</div></details>`).join('')
       : '<div class="cap">Ուրիշ նկար չկա։</div>';
     box.hidden=false; scroll(); return;
   }
