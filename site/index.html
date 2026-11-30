@@ -123,6 +123,18 @@ details.why[open]>summary:after{transform:rotate(180deg)}
 .base-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:8px}
 .base-grid a{color:inherit;text-decoration:none;font-size:13px;line-height:1.3}
 .base-grid img{width:100%;height:210px;object-fit:cover;border-radius:10px;display:block;margin-bottom:4px;background:#eee}
+/* код картинки №N поверх самой картинки; правка образцов в карточке (убрать / добавить) */
+.pcode{position:absolute;left:8px;top:8px;background:rgba(40,32,26,.72);color:#fff;font-size:12px;line-height:1;padding:4px 7px;border-radius:9px;font-weight:600;pointer-events:none;z-index:1}
+.chip.pic .pcode{left:10px;top:10px;font-size:11px;padding:3px 6px}
+.me .pic-me .pcode{display:none}
+.base-grid a{position:relative}
+.base-grid a.bad img{outline:3px solid #e0a100}
+.ref-warn{display:block;color:#9a6a00;font-size:12px;margin:2px 0}
+.ref-x{display:block;width:fit-content;margin-top:3px;font-size:12.5px;color:var(--muted);text-decoration:underline;cursor:pointer}
+.ref-add{display:inline-block;margin-top:10px;font-size:13.5px;color:var(--accent);border:1.5px dashed var(--accent);border-radius:12px;padding:6px 12px;cursor:pointer;background:#fff}
+.ref-pick{margin-top:8px}
+.ref-pick .base-grid img{height:120px}
+.row:has(~ .row) .ref-x,.row:has(~ .row) .ref-add,.row:has(~ .row) .ref-pick{display:none}
 .typing{display:inline-flex;gap:4px;padding:14px 16px}
 .typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -982,7 +994,7 @@ function photoNote(a){
   if(used.length) P.push('already used as a reference for '+used.join(', '));
   return ' ['+(P.length ? P.join('; ') : 'the app has no note about this photo: what it shows is unknown')+']';
 }
-function assetLine(a){ return a.kind==='track' ? `track:${a.subject} (${Math.round(a.duration||0)} s)` : a.kind+':'+a.subject+(a.kind==='photo'?photoNote(a):''); }
+function assetLine(a){ return a.kind==='track' ? `track:${a.subject} (${Math.round(a.duration||0)} s)` : a.kind+':'+a.subject+(a.code?' (№'+a.code+')':'')+(a.kind==='photo'?photoNote(a):''); }
 /* Фото, загруженным до появления описаний, сервер дописывает описание один раз (до двух попыток на фото). Чат дольше 12 секунд не ждёт. */
 async function describeMissing(){
   const base=liveServer().replace(/\/$/,''); if(!base) return;
@@ -995,8 +1007,8 @@ async function describeMissing(){
   try{ liveSave(); }catch(e){}
 }
 async function liveCall(){
-  await describeMissing();
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  await describeMissing(); ensureCodes();
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+')'), hint: refHint(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1483,6 +1495,33 @@ async function markOpen(key){
 }
 function markClose(){ MK.st=null; const o=document.getElementById('mkOv'); if(o) o.remove(); }
 
+/* У каждой картинки проекта свой короткий код №N. Он виден на самой картинке, гид получает его рядом с ярлыком,
+   и по коду или по имени («տաքսի») приложение само подсказывает гиду, о какой картинке говорит пользователь. */
+function ensureCodes(){
+  const L=(live.assets||[]); let mx=0; for(const a of L) if(a.code>mx) mx=a.code;
+  for(const a of L){ if(!a.code && a.url && a.kind!=='track') a.code=++mx; }
+}
+function byCode(n){ ensureCodes(); n=Number(n); return (live.assets||[]).find(a=>a.code===n) || null; }
+function stampCodes(){
+  ensureCodes(); const by={};
+  for(const a of (live.assets||[])){ if(!a.url||!a.code) continue; if(!by[a.url] || (by[a.url].kind==='photo' && a.kind!=='photo')) by[a.url]=a; }
+  chat.querySelectorAll('img:not([data-pc])').forEach(im=>{ const a=by[im.getAttribute('src')]; if(!a) return; im.setAttribute('data-pc',a.code);
+    const p=im.parentNode; if(!p || p.querySelector(':scope > .pcode')) return; if(getComputedStyle(p).position==='static') p.style.position='relative';
+    const s=document.createElement('span'); s.className='pcode'; s.textContent='№'+a.code; p.appendChild(s); });
+}
+{ let stampT=0; try{ new MutationObserver(()=>{ clearTimeout(stampT); stampT=setTimeout(()=>{ try{ stampCodes(); }catch(e){} },120); }).observe(chat,{childList:true,subtree:true}); }catch(e){} }
+/* О каких картинках говорит последнее сообщение пользователя: по коду (№14, կոդ 14) и по имени утверждённой картинки. */
+function refHint(){
+  ensureCodes();
+  const m=[...(live.msgs||[])].reverse().find(x=>x.role==='user'); if(!m) return '';
+  const t=(typeof m.content==='string' ? m.content : (m.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ')).replace(/\(Written by the app:[^)]*\)/g,' ').toLowerCase();
+  const out=[], seen=new Set();
+  const add=(a,how)=>{ if(seen.has(a)) return; seen.add(a); out.push(how+' = '+assetLine(a)+(a.kind==='photo'||a.approved?'':' (drawn, not approved yet)')); };
+  for(const x of t.matchAll(/(?:№|\bn°?|\bno\.?|номер|number|կոդ|\bid)\s*(\d{1,4})(?![.,]?\d)/g)){ const a=byCode(x[1]); if(a) add(a,'№'+x[1]); }
+  for(const a of (live.assets||[])){ if(!a.url || a.kind==='photo' || a.kind==='track' || !a.approved) continue;
+    const s=String(a.subject||'').toLowerCase().trim(); if(s.length>=3 && t.includes(s)) add(a,'«'+a.subject+'»'); }
+  return out.length ? 'Pictures the user\'s last message mentions (found by the app): '+out.slice(0,8).join('; ')+'. If the user asks to take such a picture as a reference, to show it from other sides or to change it, it is exactly this picture: use its label' : '';
+}
 /* Нарисованные, но ещё не утверждённые картинки: номер внутри «вид:герой», чтобы гид понимал «утверди последнюю / вторую». */
 function draftList(){
   const n={}, out=[];
@@ -1491,13 +1530,13 @@ function draftList(){
 }
 /* Все картинки проекта с их «ярлыками», как их видит гид: вид:герой#N (и вид:герой — для утверждённой, photo:имя — для фото). */
 function picLabels(){
-  const n={}, out=[];
+  const n={}, out=[]; ensureCodes();
   for(const a of (live.assets||[])){
     if(!a.url || a.kind==='track') continue;
-    if(a.kind==='photo'){ out.push({label:'photo:'+a.subject, a, human:a.subject}); continue; }
+    if(a.kind==='photo'){ out.push({label:'photo:'+a.subject, a, human:/^Լուսանկար \d+$/.test(a.subject) ? 'Լուսանկար №'+a.code : a.subject}); continue; }
     const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1;
-    out.push({label:k+'#'+n[k], a, human:`${KIND_HY[a.kind]||a.kind} · ${a.subject} · թիվ ${n[k]}`});
-    if(a.approved) out.push({label:k, a, human:`${KIND_HY[a.kind]||a.kind} · ${a.subject} ✅`});
+    out.push({label:k+'#'+n[k], a, human:`№${a.code} · ${KIND_HY[a.kind]||a.kind} · ${a.subject} · թիվ ${n[k]}`});
+    if(a.approved) out.push({label:k, a, human:`№${a.code} · ${KIND_HY[a.kind]||a.kind} · ${a.subject} ✅`});
   }
   return out.sort((x,y)=>y.label.length-x.label.length);   // длинные первыми: «face:Ա#12» раньше «face:Ա#1» и «face:Ա»
 }
@@ -1565,6 +1604,7 @@ async function uploadPhotos(files, comment){
       const n=(live.assets||[]).filter(a=>a.kind==='photo').length+1, subject=(f.annotOf?'Նշումներ ':'Լուսանկար ')+n;
       live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, t:Date.now(), desc:String(d.desc||'').slice(0,300), say:String(comment||'').slice(0,200)});
       out.push('photo:'+subject);
+      if(!f.annotOf){ ensureCodes(); sys('📎 Պահպանվեց՝ Լուսանկար №'+live.assets[live.assets.length-1].code); }
     }catch(e){}
   }
   if(out.length) liveSave();
@@ -1798,7 +1838,12 @@ async function liveFlow(id){
         if(job && job.kind && job.kind!=='none' && !cur.image_done && imgOn){
           plan = jobPlan(job);
           if(plan.missing){ if(!cur.plan_shown){ sys('🎨 '+plan.missing); cur.plan_shown=true; } plan=null; }
-          else if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
+          else {
+            // образцы, поправленные пользователем в карточке, важнее выбора гида
+            if(Array.isArray(cur.refs_edit)) plan.refs=cur.refs_edit.map(u=>(live.assets||[]).find(a=>a.url===u)).filter(Boolean).slice(0,5);
+            plan.turn=cur; curPlan=plan;
+            if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
+          }
         }
         const mj = cur.music_job; let mplan=null;
         if(mj && mj.kind==='song' && !cur.music_done && musicOn()){
@@ -1882,7 +1927,9 @@ function jobPlan(job){
   if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ 3D պրևիզը։'};
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
-  let need=(job.uses||[]).map(u=>String(u).replace(/\s*\[.*$/,'').trim()).filter(Boolean);   // приписку в скобках гид мог скопировать вместе с именем
+  // приписку в скобках и код гид мог скопировать вместе с ярлыком, а мог дать один код («№14»)
+  let need=(job.uses||[]).map(u=>{ u=String(u).replace(/\s*\[.*$/,'').replace(/\s*\(№\s*\d+\)\s*$/,'').trim();
+    const m=/^№\s*(\d+)$/.exec(u); if(m){ const a=byCode(m[1]); return a ? a.kind+':'+a.subject : ''; } return u; }).filter(Boolean);
   const extra=need.filter(u=>u.startsWith('photo:')||u.startsWith('prop:'));   // фото одежды, предметы
   if(job.kind==='look' || job.kind==='sheet'){
     const faceSrc=new Set((live.assets||[]).filter(a=>a.approved&&a.kind==='face'&&a.subject===subj).flatMap(a=>a.refs||[]));
@@ -1940,10 +1987,46 @@ function refRole(a, plan){
     : a.previz ? ['🎥','պրևիզի կադրը','кадр превиза'] : ['📎','նմուշ (Ձեր լուսանկարը)','образец: ваше фото'];
   return ROLE2[a.kind]||['🖼',a.kind,''];
 }
+/* Фото человека в образцах предмета или места — почти всегда ошибка гида: подсвечиваем, чтобы пользователь убрал. */
+function refSuspect(a, plan){
+  if(a.kind!=='photo' || a.previz || !['prop','location'].includes(plan.kind)) return false;
+  const P=/\b(woman|man|girl|boy|person|people|face|portrait|lady|child|kid|teen|actress|actor)\b/i;
+  const person=(live.assets||[]).some(x=>x.kind==='face' && (x.refs||[]).includes(a.url)) || P.test(a.desc||'');
+  return person && !P.test((plan.job&&plan.job.prompt)||'');
+}
+function refsBlock(plan){
+  ensureCodes();
+  const cells=plan.refs.map(a=>{ const r=refRole(a,plan), bad=refSuspect(a,plan);
+    return `<a href="${esc(a.url)}" target="_blank" rel="noopener"${bad?' class="bad"':''}><img src="${esc(a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${r[0]} ${esc(r[1])}</span>${bad?'<small class="ref-warn">⚠️ Սա մարդու լուսանկար է։ Պետք չէ՝ հանեք։</small>':''}<span class="ref-x" role="button" onclick="event.preventDefault();event.stopPropagation();refEdit('del',${a.code})">✕ հանել</span></a>`; }).join('');
+  return `<div class="rec base-refs">`+(plan.refs.length
+      ? `<b>📌 Հիմքը՝ ${[...new Set(plan.refs.map(a=>refRole(a,plan)[1]))].join(' + ')}</b><div class="base-grid">${cells}</div>`
+      : '<div class="cap">Նմուշներ չկան. նկարում եմ նկարագրությունից։</div>')
+    +`<span class="ref-add" role="button" onclick="refEdit('pick')">➕ Ավելացնել նմուշ</span><div class="ref-pick" hidden></div></div>`;
+}
+/* Образцы последней карточки можно поправить руками до генерации: убрать лишний или добавить нужный из картинок проекта. */
+let curPlan=null;
+function refEdit(act, code){
+  const cur=live.turns[live.turns.length-1], plan=curPlan;
+  const wraps=chat.querySelectorAll('.refs-edit'), wrap=wraps[wraps.length-1];
+  if(!plan || !cur || cur.image_done || !wrap || plan.turn!==cur) return;
+  if(act==='pick'){
+    const box=wrap.querySelector('.ref-pick'); if(!box) return;
+    if(!box.hidden){ box.hidden=true; return; }
+    ensureCodes(); const used=new Set(plan.refs.map(a=>a.url));
+    const cand=(live.assets||[]).filter(a=>a.url && a.code && a.kind!=='track' && a.kind!=='scheme' && !/^data:/.test(a.url) && !/^Նշումներ /.test(a.subject) && (a.kind==='photo'||a.approved) && !used.has(a.url) && (used.add(a.url),true));
+    box.innerHTML = cand.length ? '<div class="cap">Ընտրեք նմուշը՝</div><div class="base-grid">'+cand.map(a=>`<a href="#" onclick="event.preventDefault();refEdit('add',${a.code})"><img src="${esc(a.url)}" alt=""><span>${esc(a.kind==='photo' ? (/^Լուսանկար \d+$/.test(a.subject)?'Լուսանկար':a.subject) : (KIND_HY[a.kind]||a.kind)+' · '+a.subject)}</span></a>`).join('')+'</div>'
+      : '<div class="cap">Ուրիշ նկար չկա։</div>';
+    box.hidden=false; scroll(); return;
+  }
+  const a=byCode(code); if(!a) return;
+  if(act==='del'){ const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); }
+  else if(act==='add'){ if(plan.refs.length>=5 || plan.refs.some(x=>x.url===a.url)) return; plan.refs.push(a); }
+  else return;
+  cur.refs_edit=plan.refs.map(x=>x.url);
+  wrap.innerHTML=refsBlock(plan); liveSave();
+}
 function planCard(plan){
-  const base = plan.refs.length ? `<div class="rec base-refs"><b>📌 Հիմքը՝ ${[...new Set(plan.refs.map(a=>refRole(a,plan)[1]))].join(' + ')}</b>
-    <div class="base-grid">${plan.refs.map(a=>{ const r=refRole(a,plan); return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${r[0]} ${esc(r[1])}</span></a>`; }).join('')}</div></div>`
-    : '<p class="cap">Նմուշներ չկան. նկարում եմ հաստատված նկարագրությունից։</p>';
+  const base = `<div class="refs-edit">${refsBlock(plan)}</div>`;
   return `<div class="body"><span class="tag">🎨 Ինչ եմ նկարելու</span>
     <p><b>${esc(KIND_HY[plan.kind]||plan.kind)} · ${esc(plan.subject)}</b></p>
     ${plan.job.changes&&plan.job.changes.trim()?`<div class="rec" style="margin:6px 0 10px;background:#fff8e1;border-color:#f0d58a"><b>✏️ Ինչ եմ փոխում</b><div>${esc(plan.job.changes)}</div></div>`:''}
