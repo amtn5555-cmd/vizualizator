@@ -31,8 +31,21 @@ jobs:
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
           echo "PAGES_BRANCH=$BRANCH" >> "$GITHUB_ENV"
 
+      # При сбое последние строки вывода идут в пометку к запуску: журнал виден только после входа в GitHub, пометка — всем.
       - name: Deploy server (Worker vizualizator)
-        run: npx --yes wrangler@4 deploy
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4 deploy 2>&1 | tee step.log || {
+            MSG=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/[0-9a-f]{32}/<id>/g' step.log | grep -v '^[[:space:]]*$' | tail -n 30 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
+            echo "::error title=Worker deploy failed::$MSG"
+            exit 1
+          }
 
       - name: Deploy site (Pages vizualizator-site)
-        run: npx --yes wrangler@4 pages deploy site --project-name vizualizator-site --branch "$PAGES_BRANCH" --commit-dirty=true
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4 pages deploy site --project-name vizualizator-site --branch "$PAGES_BRANCH" --commit-dirty=true 2>&1 | tee step.log || {
+            MSG=$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/[0-9a-f]{32}/<id>/g' step.log | grep -v '^[[:space:]]*$' | tail -n 30 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
+            echo "::error title=Pages deploy failed::$MSG"
+            exit 1
+          }
