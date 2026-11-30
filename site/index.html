@@ -968,8 +968,35 @@ function msgsForSend(msgs){
   }
   return out;
 }
+/* Гид видит фото только по имени («Լուսանկար 2») и раньше выбирал образец наугад. Теперь к каждому фото идёт приписка:
+   что на нём (описание пишет сервер), с какими словами его прислали и для чего оно уже взято. */
+function photoNote(a){
+  if(a.previz) return '';
+  if(/^Նշումներ /.test(a.subject)) return ' [a drawn picture with the user\'s marks on it; not a reference]';
+  const P=[], all=(live.assets||[]).filter(x=>x!==a && x.kind!=='photo' && x.kind!=='track');
+  if(a.desc) P.push('shows: '+a.desc);
+  if(a.say) P.push('attached with the words: «'+a.say+'»');
+  const own=[...new Set(all.filter(x=>x.url===a.url).map(x=>x.kind+':'+x.subject))];
+  const used=[...new Set(all.filter(x=>(x.refs||[]).includes(a.url)).map(x=>x.kind+':'+x.subject))];
+  if(own.length) P.push('saved as is as '+own.join(', '));
+  if(used.length) P.push('already used as a reference for '+used.join(', '));
+  return ' ['+(P.length ? P.join('; ') : 'the app has no note about this photo: what it shows is unknown')+']';
+}
+function assetLine(a){ return a.kind==='track' ? `track:${a.subject} (${Math.round(a.duration||0)} s)` : a.kind+':'+a.subject+(a.kind==='photo'?photoNote(a):''); }
+/* Фото, загруженным до появления описаний, сервер дописывает описание один раз (до двух попыток на фото). Чат дольше 12 секунд не ждёт. */
+async function describeMissing(){
+  const base=liveServer().replace(/\/$/,''); if(!base) return;
+  const todo=(live.assets||[]).filter(a=>a.kind==='photo' && !a.previz && a.url && a.id && !a.desc && (a.descTried||0)<2 && !/^Նշումներ /.test(a.subject)).slice(-12);
+  if(!todo.length) return;
+  const run=Promise.all(todo.map(async a=>{ a.descTried=(a.descTried||0)+1;
+    try{ const r=await fetch(base+'/describe',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({id:a.id})});
+      const d=await r.json(); if(r.ok && d.desc) a.desc=String(d.desc).slice(0,300); }catch(e){} }));
+  await Promise.race([run, new Promise(r=>setTimeout(r,12000))]);
+  try{ liveSave(); }catch(e){}
+}
 async function liveCall(){
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(a=>a.kind==='track'?`track:${a.subject} (${Math.round(a.duration||0)} s)`:a.kind+':'+a.subject), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  await describeMissing();
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.model||'')+')'), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1527,16 +1554,16 @@ function applyApprove(t){
   return true;
 }
 /* Фото пользователя сохраняем на сервере, чтобы генератор мог взять его образцом (например, своё лицо). */
-async function uploadPhotos(files){
+async function uploadPhotos(files, comment){
   const out=[]; const base=liveServer().replace(/\/$/,''); if(!base) return out;
   for(const f of files){
     if(!f.type.startsWith('image/')) continue;
     try{
       const b64 = await photoJpeg(f);
-      const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:b64})});
+      const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:b64,nodesc:!!f.annotOf})});
       const d=await r.json(); if(!r.ok||!d.url) continue;
       const n=(live.assets||[]).filter(a=>a.kind==='photo').length+1, subject=(f.annotOf?'Նշումներ ':'Լուսանկար ')+n;
-      live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, t:Date.now()});
+      live.assets.push({id:d.id, kind:'photo', subject, url:d.url, approved:true, t:Date.now(), desc:String(d.desc||'').slice(0,300), say:String(comment||'').slice(0,200)});
       out.push('photo:'+subject);
     }catch(e){}
   }
@@ -1814,7 +1841,7 @@ async function liveFlow(id){
     if(pendingFiles && pendingFiles.length){
       const files=pendingFiles; pendingFiles=null; renderAtt();
       const comment=r.label.replace(/^📎\s*/,'').replace(/^Ռեֆերենս$/,'').trim();
-      const saved = (await uploadPhotos(files)).concat(await uploadTracks(files));
+      const saved = (await uploadPhotos(files, comment)).concat(await uploadTracks(files));
       userContent = (await fileBlocks(files)).concat([{type:'text', text:(files.every(isDoc)?'Ահա իմ ֆայլը։':'Ահա իմ ռեֆերենսը։')+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
         +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')
         +(files.some(f=>f.annotOf)?' (Written by the app: the attached image is the drawn picture '+files.filter(f=>f.annotOf).map(f=>f.annotOf).join(', ')+' with the user\'s MARKS drawn on it: arrows (A→B, possibly curved: move/turn/direction, or "this goes there"), circles and boxes (this area / this object), numbers (items referred to in the comment), brush strokes. Read the marks together with the comment and propose a NEW clean generation of that picture (same kind and subject, edit_of = that label, the usual approved references in uses) with the full prompt rewritten so the change is described in plain words and positions (never mention marks, arrows or circles; the result must not contain them). If a mark is unclear, ask ONE short question first.)':'')}]);
@@ -1855,7 +1882,7 @@ function jobPlan(job){
   if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ 3D պրևիզը։'};
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
-  let need=(job.uses||[]).slice();
+  let need=(job.uses||[]).map(u=>String(u).replace(/\s*\[.*$/,'').trim()).filter(Boolean);   // приписку в скобках гид мог скопировать вместе с именем
   const extra=need.filter(u=>u.startsWith('photo:')||u.startsWith('prop:'));   // фото одежды, предметы
   if(job.kind==='look' || job.kind==='sheet'){
     const faceSrc=new Set((live.assets||[]).filter(a=>a.approved&&a.kind==='face'&&a.subject===subj).flatMap(a=>a.refs||[]));
@@ -1908,7 +1935,9 @@ const ROLE2={face:['🧑','դեմքը','лицо'],look:['👗','հագուստ�
   location:['🏙','վայրը','место'],prop:['🎁','առարկան','предмет'],keyframe:['🎞','կադրը','кадр']};
 function refRole(a, plan){
   if(plan.edit) return ['✏️','այս նկարն եմ փոխում','правлю эту картинку'];
-  if(a.kind==='photo') return plan.kind==='face' ? ['🧑','դեմքը (լուսանկարից)','лицо с фото'] : ['👗','հագուստը (լուսանկարից)','одежда с фото'];
+  if(a.kind==='photo') return plan.kind==='face' ? ['🧑','դեմքը (լուսանկարից)','лицо с фото']
+    : (plan.kind==='look'||plan.kind==='sheet') ? ['👗','հագուստը (լուսանկարից)','одежда с фото']
+    : a.previz ? ['🎥','պրևիզի կադրը','кадр превиза'] : ['📎','նմուշ (Ձեր լուսանկարը)','образец: ваше фото'];
   return ROLE2[a.kind]||['🖼',a.kind,''];
 }
 function planCard(plan){

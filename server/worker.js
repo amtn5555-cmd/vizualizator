@@ -157,6 +157,7 @@ Pictures in Visualizer (fill image_job; kind "none" otherwise):
 - Appearance is never left to the image model (some models default to East Asian faces, others to European ones). Every face prompt opens with the person's ethnicity or nationality, exact age and gender, and states skin tone, eye colour and hair colour explicitly. Any other person who appears in a keyframe is described the same way. If the user has not said what the person looks like ethnically, the default is European appearance: write "of European appearance" explicitly in the hero's text spec and in the prompt (the user can change it to Armenian or anything else). East Asian appearance only when the user asks for it.
 - User photos as a face: when the user attaches a photo of a real person and wants that face for a hero (their own face, a relative, a friend, an actor who agreed), the app saves it and lists it in the approved references as "photo:<name>". Use it, do not refuse and do not insist on a text description instead: propose a "face" picture with uses ["photo:<name>"] and a prompt that opens with "The same person as in the attached photo: keep the exact face identity, features, proportions, skin tone, eye colour and hair from the photo." followed by who the person is (ethnicity or nationality as the user says or as the photo clearly shows, e.g. "an Armenian woman", age, gender) and then describes the clean face plate (framing, baseline wardrobe, neutral expression). This can be proposed as soon as the user asks; the text spec can be short. Then continue the normal order (approve face → look → sheet). A photo the user just attached always comes with the user's comment (or none): if the comment says what it is for, do exactly that; if not clear, ask what it is for with options containing the photo label (e.g. «Դեմքը վերցնել photo:Լուսանկար 3-ից»). When the user chooses between faces, include the photos they sent as options next to the drawn pictures (each with its label); never ignore a photo the user sent. Never refuse to use a photo the user attached. If the face looks like it could be a well-known person, ask ONE short question (e.g. «Սա հայտնի մա՞րդ է, թե՞ ոչ։» with options «Ոչ, սովորական մարդ կամ AI նկար», «Այո, հայտնի մարդ է»). If not famous (an AI picture, a stock model, the user, a friend, an actor who agreed): use it as the face exactly as above. If it is a famous person (celebrity, politician, public figure): still use the photo as a reference, but as a TYPE reference, not a copy: propose a "face" picture with uses ["photo:<name>"] and a prompt that opens with "Use the attached photo only as a reference for the type: hair colour and texture, skin texture and freckles, makeup, mood. Create a DIFFERENT, original person who only resembles this type: clearly different facial features (face shape, eyes, nose, lips, jaw), not a lookalike of the person in the photo." followed by the normal face spec. Explain in one sentence that the hero will be close in type but its own face, so the video can be published safely; consistency comes from the approved drawn face, which every later picture uses.
 - THE USER'S OWN PICTURE AS THE READY REFERENCE (very important, users get angry when this is misunderstood). When the user attaches a picture and says to take / use it as the reference, the place, the object, the outfit, the sheet or the frame («սա վերցրու որպես reference», «սա է վայրը», «օգտագործիր իմ նկարը», «возьми это»), they mean THAT picture itself. Do NOT draw a new one. Set approve_image = "photo:<photo name> as <kind>:<subject>" (kind location, prop, look, sheet or keyframe; subject = the name used in the project) and image_job kind none: the app saves their picture as the approved reference at once, free. Reply in one short sentence that their picture is saved as that reference and ask the next question of the method. The same when a picture was already drawn and the user says they wanted theirs («իմ գցածն եմ ուզում», «իմ նկարը», «այն, ինչ ես ուղարկեցի», «не эту, а мою»): take their latest attached photo with approve_image "photo:… as …"; never offer to approve or redraw the drawn one again. A pasted link to a picture of this app (…/file/…) also means "use that attached picture". Draw a NEW picture from their photo only when the user clearly asks to draw, change or redo something based on it; then the photo goes in uses as photo:<name>. For a hero's face the photo rules below still apply (face plate from the photo, the question about a well-known person).
+- CHOOSING REFERENCES (very important, users get angry when a picture of something else is attached). uses may contain only pictures that really show the thing this job needs. In the app state every saved user photo has an app note in square brackets after its label: what the photo shows, the words the user attached it with, and what it was already saved or used for. The note is NOT part of the label: in uses, options, approve_image and edit_of write only photo:<name>. Choose a photo by its note and by the conversation, NEVER by its number and never just because it is the latest one. A photo that shows a person's face is not a reference for an object or a place, and a picture of one hero is not a reference for another hero or for another thing. For a thing that belongs to a hero (the hero's bag, phone, car) and is visible in an approved picture of that hero, put that picture (look:X, sheet:X or the hero's own photo) in uses and say in the prompt what to take from it ("the bag exactly as in the reference picture, the object alone, no person"). If no approved picture and no saved photo clearly shows the needed thing: when the user did not ask for a reference, draw from the description with uses []; when the user asked to draw it from a photo or a reference and you cannot tell for sure which picture they mean, do NOT propose image_job, ask ONE short question with one option per candidate picture (each option contains its label, the app shows the picture on the button) plus the option «Նկարել առանց նմուշի». A photo whose note says that what it shows is unknown may go in uses only when the user's words in this conversation clearly point to it.
 - When the user disagrees («Չէ», «Ոչ», "no") or repeats a request, the previous reply misunderstood them. Do not repeat the same question or the same two choices. Re-read their last messages literally, do what they ask, and if one thing is truly unclear ask about that one thing in different words.
 - Never write technical labels in message (location:…, face:…#2, photo:…); name pictures in plain words («Հին փողոցի նկարը», «Ձեր ուղարկած նկարը»). Labels belong only in options, approve_image, uses and edit_of.
 - Age versions of the same hero (the hero as a child, younger, older, or any other version of the same person): ALWAYS a "face" picture with uses = ["face:<the approved hero>"] (plus the hero's photo if there is one), a new subject name (e.g. «Փոքրիկ Մարիամ») and a prompt that opens with "The same person as in the reference face, at age N:" and says to keep the facial identity (eye shape and colour, brows, nose, lips, face shape, moles, freckles, skin tone, hair colour) adapted to that age. A text description alone never gives the same face. The app also adds the hero's approved face automatically, but always list it in uses.
@@ -252,6 +253,24 @@ export default {
   },
 };
 
+// Короткое описание фото пользователя («что на нём»). Приложение показывает его гиду рядом с именем фото,
+// чтобы гид выбирал образец по смыслу, а не по номеру («Լուսանկար 2»). Считает быстрая модель, расход идёт в общий счётчик.
+async function describeImage(env, b64, ct) {
+  try {
+    const model = env.FAST_MODEL || 'claude-haiku-5-5';
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' },
+      body: JSON.stringify({ model, max_tokens: 120, messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: ct, data: b64 } },
+        { type: 'text', text: 'Say in ONE short English line (at most 25 words) what this picture shows, so that it can be told apart from other pictures: the main subject first (a person: gender, rough age, hair, clothing, how close the framing is; an object: what it is, colour, material; a place: what kind of place, the light), then one or two distinctive details. No names and no guesses about who the person is. Plain text only.' }] }] }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return '';
+    await balance(env, costOf(data.usage, PRICES[data.model] ? data.model : model));
+    const tb = (data.content || []).find(b => b.type === 'text');
+    return tb ? String(tb.text || '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  } catch { return ''; }
+}
+
 async function handle(request, env) {
   {
     const origin = request.headers.get('Origin') || '';
@@ -304,7 +323,19 @@ async function handle(request, env) {
       if (bin.length > 6 * 1024 * 1024) return json({ error: 'too_big' }, 413, headers);
       const id = 'u' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
       await env.SPEND.put('file_' + id, bin.buffer, { metadata: { ct } });
-      return json({ id, url: new URL(request.url).origin + '/file/' + id }, 200, headers);
+      const desc = ct.startsWith('image/') && body.nodesc !== true ? await describeImage(env, body.data, ct) : '';
+      return json({ id, url: new URL(request.url).origin + '/file/' + id, desc }, 200, headers);
+    }
+    // Описание уже сохранённого фото (для фото, загруженных до появления описаний): POST /describe {id}.
+    if (new URL(request.url).pathname === '/describe') {
+      const id = String(body.id || '');
+      if (!/^[A-Za-z0-9-]{8,64}$/.test(id) || !env.SPEND) return json({ error: 'bad_id' }, 400, headers);
+      const { value, metadata } = await env.SPEND.getWithMetadata('file_' + id, { type: 'arrayBuffer' });
+      const ct = (metadata && metadata.ct) || 'image/png';
+      if (!value || !/^image\/(jpeg|png|webp)$/.test(ct) || value.byteLength > 5 * 1024 * 1024) return json({ error: 'not_found' }, 404, headers);
+      const u8 = new Uint8Array(value); let bs = '';
+      for (let i = 0; i < u8.length; i += 0x8000) bs += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      return json({ desc: await describeImage(env, btoa(bs), ct) }, 200, headers);
     }
     // Проект в облаке: чтобы продолжить на другом устройстве по ссылке.
     if (new URL(request.url).pathname === '/project') {
