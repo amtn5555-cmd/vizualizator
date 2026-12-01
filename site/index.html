@@ -2082,8 +2082,11 @@ function jobPlan(job){
   if(job.kind==='keyframe'){ const n2=[]; for(const u of need){ n2.push(u); const m=/^(sheet|look):(.+)$/.exec(u), h=m&&m[2].trim(); if(h && !need.includes('face:'+h) && appr('face',h)) n2.push('face:'+h); } need=n2; }
   // Опорный кадр рисуется по кадру превиза своего плана (правило Арама, 02.12: «в референсе должен быть мужчина, превиз и референсное изображение»).
   // Гид кадр превиза иногда не называет: добавляем сами. Не смогли понять, какой это план, — не рисуем и говорим гиду, чего не хватает.
-  if(job.kind==='keyframe' && !need.some(u=>/^photo:Պրևիզ/.test(u))){
-    const pf=pvzFrameFor(subj, job);
+  // Гид мог назвать кадр превиза с ошибкой в названии («պլան 02», без точки): такой ярлык не находится, поэтому смотрим, нашёлся ли кадр, а не назван ли он.
+  const isPv=u=>{ const a=u.startsWith('photo:') && appr('photo',u.slice(6).trim()); return !!(a && a.previz && a.url); };
+  if(job.kind==='keyframe' && !need.some(isPv)){
+    const named=need.map(u=>/^photo:\s*Պրևիզ\D*(\d+)/.exec(u)).find(Boolean);
+    const pf=pvzFrameFor(subj, job, named&&named[1]);
     if(pf) need.unshift('photo:'+pf.subject);
     else if((live.assets||[]).some(a=>a.kind==='photo'&&a.previz&&a.approved&&a.url)) return {missing:'Հենակետային կադրը նկարվում է պրևիզի կադրից, իսկ նմուշներում այն չկա։ Հիմա կճշտեմ՝ որ պլանի կադրն է պետք։', lost:['photo:Պրևիզ · պլան N — the previz frame of the shot this key frame belongs to is missing in uses; add it with the right shot number']};
   }
@@ -2099,9 +2102,10 @@ function jobPlan(job){
 }
 /* Кадр превиза для опорного кадра, когда гид его не назвал: 1) кадр — первый кадр куска видео → первый план этого куска;
    2) номер плана в названии кадра или в промпте («պլան 3», «shot 3»); 3) в превизе всего один план. Иначе null. */
-function pvzFrameFor(subj, job){
+function pvzFrameFor(subj, job, namedN){
   const frames=(live.assets||[]).filter(a=>a.kind==='photo' && a.previz && a.approved && a.url); if(!frames.length) return null;
-  const byN=n=>frames.filter(a=>a.subject==='Պրևիզ · պլան '+n).pop()||null;
+  const byN=n=>frames.filter(a=>a.subject==='Պրևիզ · պլան '+n || a.subject==='Պրևիզ · պլան '+parseInt(n,10)).pop()||null;
+  if(namedN){ const f=byN(namedN); if(f) return f; }   // гид назвал номер плана, но ярлык написал неточно
   const clean=x=>String(x||'').replace(/\s*\[.*$/,'').replace(/\s*\(№\s*\d+\)\s*$/,'').replace(/#\d+$/,'').trim();
   const got=pvzScheme(), TL=got&&got.sc ? pvzTimeline(got.sc) : null;
   if(TL) for(const t of [...(live.turns||[])].reverse()){ const v=t&&t.video_job;
