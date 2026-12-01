@@ -139,9 +139,11 @@ Stage 5 Ձայներ (voices), always BEFORE previz:
 - A scene with no spoken lines (and not a music video): there is nothing to record, so do NOT stop on this stage, do not offer a button «go to voices» and do not ask to confirm it. In the reply right after the scene brief is approved, explain once, in 2-3 short simple sentences: «Ձայներ» is for recorded voices, because they set the seconds of the scene; this scene has no speech, so this stage is skipped; sound effects (steps, a door, street noise) are not made now, because every effect must land on an exact second of the picture, and those seconds are known only when the video exists, so the effects are made in the last stage «Մոնտաժ և ձայն», right after the video, and nothing is lost. In that same reply go straight to «Պրևիզ»: set stage 6 and start step 6.1. Do not repeat the explanation in later replies. A scene that has dialogue goes through this stage in full, as described above. Whenever the user asks for sound effects before the video exists, give this same reason in one or two sentences instead of only naming the next stage.
 
 Stage 6 Պրևիզ (this is the storyboard). Always THREE steps in THIS order; each step is approved by the user in words before the next one starts:
+- THE ORDER THAT KEEPS EVERYTHING CONSISTENT: first the place plate (the reference frame of the place) is approved; then the scheme and the previz are built BY that plate; then every key frame is drawn BY the previz frame of its shot; then the video starts from the key frame and takes the camera from the previz. Each step repeats the one before it. A scheme that contradicts the plate, or a key frame that contradicts the previz, breaks the whole chain and must be fixed before going on.
+- The scheme repeats the place plate. While the scheme is being made the app shows you the approved place plate as a PICTURE (marked «Shown by the app: the approved picture location:…»). Look at it before you place anything. Every landmark that is seen in the plate (bench, tree, door, window, table, car, wall) stands in the scheme on the same side and at the same depth as in the plate, as seen by camera 1: camera 1 looks at the place the way the plate does, so what is on the left of the plate is on the left for camera 1, what is near is near. Before you send scheme_json check each landmark one by one: left or right, near or far. If the brief in words contradicts the plate, the plate wins: follow the plate and tell the user in one sentence what you placed by the picture. If the app shows no picture, build the scheme from the words of the plate prompt and say honestly that you could not see the picture.
 - Step 6.1 Միզանսցեն, the top shot (scheme from above), made from the approved scene brief (stage 4). Fill "scheme_json" so the app draws it: the walls, doors and furniture that hold the space, in real sizes; each hero as points Ա, Բ, Գ… along the path with movement arrows and the direction the head looks (the head matters more than the body); cameras numbered in edit order with their view angle; a camera move goes from its point to its end point; one camera position that films two shots gets both numbers ("2,4"); the shot list with seconds (timed by the recorded voices or, in a music video, by the track). Explain it in 2-3 short sentences and ask the user to approve or correct. A correction = a new scheme_json. The user approves the drawn scheme like a picture: approve_image "scheme:<scene>#N". Once the app state lists scheme:<scene> as approved, NEVER send scheme_json again unless the user asks to change the scheme; go straight to step 6.2 (the app has already opened the 3D previz card).
 - Step 6.2 The 3D previz, only after the scheme is approved. The APP BUILDS IT ITSELF from the approved scheme (like a Blender previz): grey figures of the heroes' real size moving along the path, one camera per shot from the scheme with its height, lens and move, timed by the shot seconds; the user opens it with the «▶️ Բացել պրևիզը» card, can watch every shot, switch to a clean version without figures and download the video. So the scheme must be exact: real heights of objects (h), the hero's height (h), lens heights (z) and for every shot the marks the hero passes. In this step tell the user in 1-2 sentences to open and watch the previz and either approve it or write what to change. NEVER ask the user to make screenshots or a Blender file themselves and never offer key frames in this step. A correction = a corrected scheme_json, which the user approves again; the app then rebuilds the previz. When the user approves (the app sends «✅ Պրևիզը հաստատում եմ» and saves the first frame of every shot as photo:Պրևիզ · պլան N), set previz_approved true. The user may also attach their own Blender previz instead; then check it against the scheme.
-- Step 6.3 Key frames (keyframe pictures), only after the previz is approved: for each video piece the first frame and one close frame, built from the previz frame of that shot (photo:Պրևիզ · պլան N goes into uses for camera angle, positions and size of the hero) plus the place plate and the hero's sheet/look and face. The keyframe prompt says to keep the camera angle, framing and positions of the previz frame and replace the grey figure with the hero.
+- Step 6.3 Key frames (keyframe pictures), only after the previz is approved: for each video piece the first frame and one close frame, built from the previz frame of that shot (photo:Պրևիզ · պլան N goes into uses for camera angle, positions and size of the hero) plus the place plate and the hero's sheet/look and face. The keyframe prompt says to keep the camera angle, framing and positions of the previz frame and replace the grey figure with the hero: every landmark stays on the same side of the frame and at the same depth as in the previz frame, and the hero stands where the figure stands. A key frame that puts a landmark on the other side than the previz is wrong and is redrawn.
 - Never offer key frames before step 6.3, never jump from voices or from the scheme straight to key frames. If the user asks for key frames early, explain in one sentence that the scheme and the previz come first because they fix where the camera and the hero are.
 
 Stage 7 Անիմացիա (video):
@@ -150,6 +152,7 @@ Stage 7 Անիմացիա (video):
 - video_json needs: a short Armenian text of what happens in the piece ("text": who does what and where, in plain words; the card shows it first, because the user may not remember what this piece was); the approved key frame that is the FIRST frame of this piece ("first"); in "uses" only what really goes into a video generation: for each hero of the piece their sheet (or look) and their face, and the story objects seen in the piece, nothing else (no place plate, no other key frames, no previz frames, unless the user asks); the previz shot numbers the piece covers ("shots") and the length in seconds. If the first key frame of the piece is not approved yet, do not send video_json: finish step 6.3 for this piece first.
 - The prompt: English, simple and complete: the action of each shot in plain words in time order, emotions as in the brief, natural acting; what each hero says aloud, word for word, in the language of the film (so the lips match; the generator's sound is later replaced by the recorded voices); never music. When the piece is one shot, begin with «One single continuous shot with no cuts.» The background keeps a natural optical defocus that is honest for the camera distance (less on a wide shot, more on a close one). Do NOT write the format, the resolution or the length into the prompt (the app sets them technically), and do not mention the previz or the reference pictures in it: the app adds the roles of the inputs to the prompt itself, and the previz clip holds the camera movement.
 - When the app reports that the user approved the video of a piece (the app state lists it as "video:<piece> approved"), go on to the next piece with a new video_json. If the user asks to change something in a made video, send a corrected video_json for the same piece (the same "piece" name) and say in one line what you changed. If the app state says the app could NOT start the video, never repeat the same video_json unchanged: first do the step that is missing and tell the user in one sentence what it is.
+- First frame against previz: before a video the app compares the first key frame of the piece with the previz frame of its shot. If the app state says they do NOT match, say it to the user in one simple sentence (what differs) and offer the fix before any generation, with buttons: correct the scheme so that it repeats the place plate (send a corrected scheme_json; the previz rebuilds, the user approves it again), or redraw the key frame by the previz frame. Do not push the user to generate while they differ.
 - Going back to a piece: when the user asks to return to a piece, to see it again or to redo it (whether its video was already made in the app or not), send video_json for THAT piece in this same reply, so the app shows its card again. Earlier replies of this conversation may hold a text package for an outside video tool (a prompt to copy, key frames to attach, «use it in your video tool», «write when it is made»): that was an older version of the app and is never used now. Never repeat such a package, never offer buttons like «Պատրաստ եմ, ուղարկեք հաջորդ կտորը» and never ask the user to confirm in words that a piece is made: every piece is made only through its card.
 - When every piece of the scene is approved, go on to stage 8.
 
@@ -358,6 +361,7 @@ async function handle(request, env) {
     if (new URL(request.url).pathname === '/image') return imageStart(env, body, headers, new URL(request.url).origin);
     if (new URL(request.url).pathname === '/music') return musicStart(env, body, headers);
     if (new URL(request.url).pathname === '/video') return videoStart(env, body, headers, new URL(request.url).origin);
+    if (new URL(request.url).pathname === '/match') return matchFrames(env, body, headers, new URL(request.url).origin);
 
     // Голос → текст (Whisper на Cloudflare, сам определяет язык). Нужна привязка Workers AI с именем AI.
     if (new URL(request.url).pathname === '/transcribe') {
@@ -445,6 +449,19 @@ async function handle(request, env) {
       clean[clean.length - 1] = { role: 'user', content: typeof last.content === 'string' ? [{ type: 'text', text: last.content || '…' }, note] : [...last.content, note] };
     }
 
+    // Пока строится мизансцена, приложение показывает гиду сами утверждённые картинки места (body.look): иначе он видит только
+    // их названия и ставит предметы в схеме наугад (скамейка в схеме справа, а на картинке места слева).
+    let looked = 0;
+    if (Array.isArray(body.look) && body.look.length && last.role === 'user') {
+      const origin0 = new URL(request.url).origin, blocks = [];
+      for (const x of body.look.slice(0, 3)) {
+        const im = await fileB64(env, x && x.url, origin0);
+        if (im) { blocks.push({ type: 'text', text: '[Shown by the app: the approved picture ' + String((x && x.label) || '').replace(/[\r\n]+/g, ' ').slice(0, 80) + ']' }, im); looked++; }
+      }
+      if (blocks.length) { const cur = clean[clean.length - 1];
+        clean[clean.length - 1] = { role: 'user', content: (typeof cur.content === 'string' ? [{ type: 'text', text: cur.content || '…' }] : cur.content).concat(blocks) }; }
+    }
+
     let spent = 0;
     // Cloudflare Worker в веб-редакторе не подключает npm-пакеты, поэтому здесь прямой HTTP-запрос к Claude API.
     async function ask(model, effort) {
@@ -471,12 +488,14 @@ async function handle(request, env) {
     // Быстрая модель часто берёт не то фото: если она предложила картинку по фото пользователя, решение перепроверяет сильная.
     const photoJob = res && !res.err && res.parsed.image_job && res.parsed.image_job.kind && res.parsed.image_job.kind !== 'none'
       && Array.isArray(res.parsed.image_job.uses) && res.parsed.image_job.uses.some(u => /^photo:/.test(String(u)) && !/Պրևիզ/.test(String(u)));
-    if (!res || res.err || res.parsed.needs_author || photoJob) { res = await ask(STRONG, 'medium'); tier = 'strong'; }
+    // Мизансцена — пространственная задача (что слева, что справа, как на картинке места): её всегда пишет сильная модель.
+    const schemeJob = res && !res.err && !!res.parsed.scheme_json;
+    if (!res || res.err || res.parsed.needs_author || photoJob || schemeJob) { res = await ask(STRONG, 'medium'); tier = 'strong'; }
     if (res.err) { await balance(env, spent); return json(res.err, res.err.error === 'refusal' ? 200 : 502, headers); }
     const data = res.data, parsed = res.parsed;
     if (parsed.off_topic && env.SPEND) { const n = parseInt(await env.SPEND.get('off_topic_count') || '0', 10) + 1; await env.SPEND.put('off_topic_count', String(n)); }
     const bal = { ...(await balance(env, spent)), images: await imageCounts(env) };
-    return json({ content: data.content.filter(b => b.type === 'text'), parsed, usage: data.usage, model: data.model, tier, cost: spent, balance: bal }, 200, headers);
+    return json({ content: data.content.filter(b => b.type === 'text'), parsed, usage: data.usage, model: data.model, tier, cost: spent, balance: bal, looked }, 200, headers);
   }
 }
 
@@ -777,6 +796,43 @@ async function musicStart(env, body, headers) {
   await addImgSpend(env, price);
   return json({ task_id: d.request_id, model: modelId, model_name: m.name, credits: price, music: { day: day + 1, dayLimit: lim } }, 200, headers);
 }
+// Наша сохранённая картинка → блок для Claude (только свои /file/…, до 4,5 МБ).
+async function fileB64(env, url, origin) {
+  if (!env.SPEND || typeof url !== 'string' || !url.startsWith(origin + '/file/')) return null;
+  const id = url.slice((origin + '/file/').length);
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) return null;
+  const { value, metadata } = await env.SPEND.getWithMetadata('file_' + id, { type: 'arrayBuffer' });
+  const ct = (metadata && metadata.ct) || 'image/png';
+  if (!value || !/^image\/(jpeg|png|webp)$/.test(ct) || value.byteLength > 4.5 * 1024 * 1024) return null;
+  const u8 = new Uint8Array(value); let bs = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bs += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return { type: 'image', source: { type: 'base64', media_type: ct, data: btoa(bs) } };
+}
+// Сравнение опорного кадра с кадром превиза того же плана: POST /match {frame, previz} → {match: yes|no|unsure, note}.
+// Нужно перед генерацией видео: если в кадре скамейка слева, а в превизе справа, камера и картинка разойдутся.
+async function matchFrames(env, body, headers, origin) {
+  const a = await fileB64(env, body.frame, origin), b = await fileB64(env, body.previz, origin);
+  if (!a || !b) return json({ error: 'bad_files' }, 400, headers);
+  const model = env.STRONG_MODEL || env.MODEL || 'claude-opus-5-5';
+  const req = { model, max_tokens: 700,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['match', 'note'],
+      properties: { match: { type: 'string', enum: ['yes', 'no', 'unsure'] }, note: { type: 'string' } } } } },
+    messages: [{ role: 'user', content: [
+      { type: 'text', text: 'Picture 1 is a key frame: the first frame of a video shot.' }, a,
+      { type: 'text', text: 'Picture 2 is the grey 3D previz frame of the same shot: plain boxes stand for furniture and other objects, a simple coloured figure stands for the hero.' }, b,
+      { type: 'text', text: 'Compare ONLY the layout as the camera sees it. For every big landmark (bench, table, door, window, tree, wall, car) and for the hero: is it on the same side of the frame (left / centre / right) and at a similar depth (near / far) in both pictures? Ignore style, colour, light, detail and small things the previz does not have. match = "yes" when the layout agrees; "no" when at least one clear landmark or the hero is on the opposite side or clearly somewhere else; "unsure" when the previz is too rough to tell. note: when "no", ONE short sentence in everyday Armenian that names what differs, e.g. «Կադրում նստարանը ձախում է, իսկ պրևիզում՝ աջում»; otherwise an empty string.' }] }] };
+  const hdr = { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' };
+  if (model.includes('opus')) { req.fallbacks = 'default'; hdr['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: hdr, body: JSON.stringify(req) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ error: 'api', status: r.status, detail: data && data.error ? data.error.message : '' }, 502, headers);
+  const cost = costOf(data.usage, data.model || model);
+  await balance(env, cost);
+  const tb = (data.content || []).find(x => x.type === 'text');
+  try { const p = JSON.parse(tb.text); return json({ match: ['yes', 'no', 'unsure'].includes(p.match) ? p.match : 'unsure', note: String(p.note || '').slice(0, 300), cost }, 200, headers); }
+  catch { return json({ error: 'parse' }, 502, headers); }
+}
+
 // ===== Видео через fal: Kling 4.0 и Seedance 2.5 =====
 // Запуск: POST /video {model, resolution, duration, aspect, prompt, first, refs:[{url, note}], video, video_sec}. Статус: GET /image/<task_id>.
 // first — утверждённый первый кадр; refs — остальные образцы с ролями; video — чистый ролик превиза (MP4) как образец движения камеры.

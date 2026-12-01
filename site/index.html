@@ -1044,11 +1044,23 @@ async function describeMissing(){
 }
 async function liveCall(){
   await describeMissing(); ensureCodes();
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint()].filter(Boolean).join(' '), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint()].filter(Boolean).join(' '), look: lookPlates(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
   return { content: d.content, parsed: d.parsed };
+}
+/* Гид получает нарисованные картинки только названиями. Пока строится мизансцена (от сценарного плана кадров до утверждения превиза),
+   приложение показывает ему сами утверждённые картинки места: схема и превиз должны повторять место (что слева, что справа, что ближе). */
+function lookPlates(){
+  const t=(live.turns||[])[(live.turns||[]).length-1], st=t?Number(t.stage):0;
+  const m=[...(live.msgs||[])].reverse().find(x=>x.role==='user');
+  const said=m ? (typeof m.content==='string' ? m.content : (m.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ')) : '';
+  const fixing=!!(t && t.vmis) || /միզանսցեն|սխեմ|պրևիզ|мизансцен|схем|превиз|scheme|previz/i.test(said);
+  if(!fixing && (live.previzOk || !(st>=4 && st<=6))) return [];
+  const last=new Map();
+  for(const a of (live.assets||[])) if(a.approved && a.kind==='location' && a.url && !/^data:/.test(a.url)) last.set(a.subject, a);
+  return [...last.values()].slice(-2).map(a=>({url:a.url, label:'location:'+a.subject}));
 }
 /* Свой трек пользователя (песня для клипа): сохраняем на сервере, длину берём из файла. */
 function audioDuration(url){
@@ -1373,6 +1385,9 @@ async function pvzBuild(sc, canvas, aspect){
   }
   return {TL, r, setTime, overlay, resize:(w,h)=>{ r.setSize(w,h,false); }};
 }
+/* Нужно ли (снова) показать и утвердить превиз для только что утверждённой схемы: да, если превиз ещё не утверждён или это исправленная
+   версия схемы (их больше одной): превиз другой, и кадры превиза для опорных кадров сохранятся заново при утверждении. */
+function pvzRedo(){ return !live.previzOk || (live.assets||[]).filter(a=>a.kind==='scheme').length>1; }
 function pvzClose(){ if(PVZ){ PVZ.stop=true; try{ PVZ.view.r.dispose(); }catch(e){} } PVZ=null; const o=document.getElementById('pvzOv'); if(o) o.remove(); }
 async function openPreviz(){
   const got=pvzScheme();
@@ -1763,7 +1778,7 @@ async function liveRender(id, p, fresh){
     await card(`<div class="body"><span class="tag">Պատմություն · տարբերակ ${live.storyV} · ${st}</span><div class="story">${md(p.story_text)}</div></div>`, id);
   }
   if(fresh && p.scheme && p.scheme.show) await addScheme(p.scheme, id);
-  if(fresh && !live.previzOk){ const ps=pvzScheme(); if(ps && ps.sc && !ps.a.pvzShown){ ps.a.pvzShown=true; await card(previzCard(ps.a), id); } }
+  if(fresh){ const ps=pvzScheme(); if(ps && ps.sc && !ps.a.pvzShown){ ps.a.pvzShown=true; if(pvzRedo()){ live.previzOk=false; await card(previzCard(ps.a), id); } } }
   if(fresh && p.previz_approved && !live.previzOk){ live.previzOk=true; sys('✅ Պրևիզը հաստատված է․ հիմա կարող ենք նկարել հենակետային կադրերը'); }
   if(voiceOn) await speak(p.message, id);
 }
@@ -1936,7 +1951,8 @@ async function liveFlow(id){
             }
             if(!cur.video_shown){ await card(videoCard(vplan), id); cur.video_shown=true; }
             else { const ws=chat.querySelectorAll('.vid-edit'), w=ws[ws.length-1], b=w&&w.closest('.card')&&w.closest('.card').querySelector('p b'); if(w && b && b.textContent==='Տեսանյութ · կտոր '+vplan.piece) w.innerHTML=vidBlock(vplan); }
-            cur.vblocked=vidCheck(vplan).filter(c=>c.lv==='bad').map(c=>c.en).filter(Boolean).join('; '); liveSave();
+            cur.vblocked=vidCheck(vplan).filter(c=>c.lv==='bad').map(c=>c.en).filter(Boolean).join('; ');
+            cur.vmis = vplan.match && vplan.match.match==='no' ? (vplan.match.note||'the layout differs') : ''; liveSave();
           } else {
             cur.vblocked='video generation is not switched on in this app yet (the server has no video key)';
             if(!cur.video_shown){ sys('🎬 Տեսանյութի գեներացիան այս սերվերում միացված չէ։'); cur.video_shown=true; liveSave(); }
@@ -1949,7 +1965,7 @@ async function liveFlow(id){
         { // «✅ Հաստատել вид:имя#N» — имя может быть из нескольких слов («Կանաչ ճանճը»), поэтому ищем ярлык целиком
           const hit=/✅|հաստատ/i.test(r.label) && draftList().sort((x,y)=>y.label.length-x.label.length).find(d=>r.label.includes(d.label));
           if(hit && applyApprove({approve_image:hit.label, image_job:cur.image_job})){ live.userApproved=hit.a.kind+':'+hit.a.subject; liveSave();
-            if(hit.a.kind==='scheme' && !live.previzOk && schemeData(hit.a)){ hit.a.pvzShown=true; await card(previzCard(hit.a), id); liveSave(); } } }
+            if(hit.a.kind==='scheme' && !hit.a.pvzShown && schemeData(hit.a)){ hit.a.pvzShown=true; if(pvzRedo()){ live.previzOk=false; await card(previzCard(hit.a), id); } liveSave(); } } }
         if(vplan && vplan.go){   // нажата «Գեներացնել» в карточке видео
           vplan.go=false;
           const res = await videoLoop(id, vplan);
@@ -2394,9 +2410,21 @@ async function vidRecordClip(plan, sc, say){
     return {id:d.id, url:d.url, sec:plan.clipSec, size:blob.size};
   }catch(e){ return {err:'upload'}; }
 }
+/* Первый кадр против кадра превиза того же плана (сохранён при утверждении превиза как «Պրևիզ · պլան N»). Сравнивает сервер,
+   ответ хранится у кадра (a.pvm), чтобы не спрашивать дважды. Нет кадра превиза или сервер не ответил — проверки просто нет. */
+async function vidMatch(plan){
+  plan.match=null;
+  const base=liveServer().replace(/\/$/,''), f=plan.first; if(!base || !f || !plan.shots.length) return;
+  const pv=(live.assets||[]).filter(a=>a.kind==='photo' && a.previz && a.url && a.subject==='Պրևիզ · պլան '+plan.shots[0]).pop(); if(!pv) return;
+  if(f.pvm && f.pvm.with===pv.url){ plan.match=f.pvm; return; }
+  try{ const r=await fetch(base+'/match',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({frame:f.url, previz:pv.url})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.match){ f.pvm={with:pv.url, match:d.match, note:String(d.note||'').slice(0,300)}; plan.match=f.pvm; if(d.cost) addUsd(d.cost); liveSave(); } }catch(e){}
+}
 /* Готовим входы карточки: размеры первого кадра и ролик превиза куска (если такого ещё нет, записываем). quiet — без новой записи. */
 async function vidPrepare(id, plan, quiet){
   await imgDims(plan.first);
+  await vidMatch(plan);
   plan.clip=null; plan.clipErr='';
   const got=pvzScheme();
   if(!got || !got.sc || !live.previzOk){ plan.clipErr='noprev'; return; }
@@ -2435,6 +2463,9 @@ function vidCheck(plan){
   if(plan.first && plan.first.w && plan.first.h){ const want=plan.aspect==='16:9'?16/9:9/16, have=plan.first.w/plan.first.h;
     if(Math.abs(have/want-1)>0.04) add('warn',`Առաջին կադրի ձևաչափը (${plan.first.w}×${plan.first.h}) չի համընկնում նախագծի ձևաչափին (${plan.aspect})։`);
     else add('ok',`Ձևաչափը՝ ${plan.aspect}, ինչպես առաջին կադրում։`); }
+  if(plan.match && plan.match.match==='no') add('warn','<b>Առաջին կադրը և պրևիզը չեն համընկնում։</b> '+esc(plan.match.note||'')+' Տեսախցիկը կշարժվի ըստ պրևիզի, իսկ նկարը այլ է։ Նախ ուղղեք միզանսցենը կամ կադրը (գրեք ինձ), հետո գեներացրեք։');
+  else if(plan.match && plan.match.match==='yes') add('ok','Առաջին կադրի դասավորությունը համընկնում է պրևիզի հետ։');
+  else if(plan.match) add('warn','Չկարողացա վստահ համեմատել առաջին կադրը պրևիզի հետ։ Նայեք ինքներդ՝ առարկաները նույն կողմո՞ւմ են։');
   if(plan.refs.some(a=>['sheet','look','face'].includes(a.kind))) add('ok','Հերոսի նմուշը կա։');
   else add('warn','Նմուշներում հերոսի թերթ կամ տեսք չկա։ Եթե կտորում հերոս կա՝ ավելացրեք։');
   if(plan.lost.length) add('warn','Չգտա հաստատվածների մեջ՝ '+esc(plan.lost.slice(0,5).map(humanize).join(', '))+'։');
@@ -2513,11 +2544,11 @@ function vidEdit(act, arg){
   if(act==='model'){ plan.model=vidModel(arg).id; return redraw(); }
   if(act==='res'){ if(arg!=='720p' && arg!=='1080p') return; plan.res=arg; return redraw(); }
   const a=byCode(arg); if(!a) return;
-  if(act==='del'){ if(plan.first===a) plan.first=null; else { const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); } return redraw(); }
+  if(act==='del'){ if(plan.first===a){ plan.first=null; plan.match=null; } else { const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); } return redraw(); }
   if(act==='add'){ if(plan.refs.some(x=>x.url===a.url) || (plan.first&&plan.first.url===a.url)) return;
-    if(!plan.first && a.kind==='keyframe'){ plan.first=a; imgDims(a).then(redraw); return; }
+    if(!plan.first && a.kind==='keyframe'){ plan.first=a; imgDims(a).then(()=>vidMatch(plan)).then(redraw); return; }
     if(plan.refs.length>=8) return; plan.refs.push(a); return redraw(); }
-  if(act==='first'){ const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); if(plan.first) plan.refs.unshift(plan.first); plan.first=a; imgDims(a).then(redraw); return; }
+  if(act==='first'){ const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); if(plan.first) plan.refs.unshift(plan.first); plan.first=a; imgDims(a).then(()=>vidMatch(plan)).then(redraw); return; }
 }
 /* Кнопка «Գեներացնել» в карточке: это и есть «да» пользователя на один запуск с показанной ценой. */
 function vidGo(){
@@ -2599,6 +2630,7 @@ function videoHint(){
   if(by.size) out.push('Video pieces made in the app: '+[...by].map(([k,p])=>'video:'+k+(p.ok?' approved ('+p.ok.sec+' s)':' made '+p.n+' time(s), not approved yet')).join('; ')+'.');
   const t=(live.turns||[])[(live.turns||[]).length-1];
   if(t && t.vblocked) out.push('The app could NOT start the video from your last reply (piece '+((t.video_job&&t.video_job.piece)||'')+'): '+t.vblocked+'. Do not send the same video_json again unchanged: first do the step that is missing and tell the user in one sentence what it is.');
+  if(t && t.vmis) out.push('The app compared the first key frame of piece '+((t.video_job&&t.video_job.piece)||'')+' with the previz frame of its shot and they do NOT match: «'+t.vmis+'». See «First frame against previz» in stage 7.');
   return out.join(' ');
 }
 function balLine(){
