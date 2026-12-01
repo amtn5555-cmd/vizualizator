@@ -1929,6 +1929,9 @@ async function liveFlow(id){
             if(plan.canFmt && FMT_PICK.includes(cur.aspect_edit)) plan.aspect=cur.aspect_edit;   // формат, выбранный пользователем в карточке
             plan.turn=cur; curPlan=plan;
             if(!cur.plan_shown){ await card(planCard(plan), id); cur.plan_shown=true; liveSave(); }
+            else { // сохранённая карточка могла устареть (например, раньше в образцах не было кадра превиза): образцы перерисовываем по текущим правилам
+              const ws=chat.querySelectorAll('.refs-edit'), w=ws[ws.length-1], t=w&&w.closest('.card')&&w.closest('.card').querySelector('p b');
+              if(w && t && t.textContent===(KIND_HY[plan.kind]||plan.kind)+' · '+plan.subject) w.innerHTML=refsBlock(plan); }
           }
         }
         const mj = cur.music_job; let mplan=null;
@@ -2077,6 +2080,13 @@ function jobPlan(job){
   const refs=[], lost=[];
   // Кадр: к листу или облику героя сами добавляем его утверждённое лицо, если гид его не назвал.
   if(job.kind==='keyframe'){ const n2=[]; for(const u of need){ n2.push(u); const m=/^(sheet|look):(.+)$/.exec(u), h=m&&m[2].trim(); if(h && !need.includes('face:'+h) && appr('face',h)) n2.push('face:'+h); } need=n2; }
+  // Опорный кадр рисуется по кадру превиза своего плана (правило Арама, 02.12: «в референсе должен быть мужчина, превиз и референсное изображение»).
+  // Гид кадр превиза иногда не называет: добавляем сами. Не смогли понять, какой это план, — не рисуем и говорим гиду, чего не хватает.
+  if(job.kind==='keyframe' && !need.some(u=>/^photo:Պրևիզ/.test(u))){
+    const pf=pvzFrameFor(subj, job);
+    if(pf) need.unshift('photo:'+pf.subject);
+    else if((live.assets||[]).some(a=>a.kind==='photo'&&a.previz&&a.approved&&a.url)) return {missing:'Հենակետային կադրը նկարվում է պրևիզի կադրից, իսկ նմուշներում այն չկա։ Հիմա կճշտեմ՝ որ պլանի կադրն է պետք։', lost:['photo:Պրևիզ · պլան N — the previz frame of the shot this key frame belongs to is missing in uses; add it with the right shot number']};
+  }
   for(const u of [...new Set(need)]){ const k=u.split(':')[0], sb=u.slice(k.length+1).trim(); const a=appr(k,sb); if(!a) lost.push(u); else if(!refs.includes(a) && !/^data:/.test(a.url||'')) refs.push(a); }
   if(job.kind==='keyframe' && !refs.some(a=>a.kind==='location')) return {missing:'Հենակետային կադրի համար նախ պետք է հաստատված վայր։', lost};
   // Герою в кадре нужна хоть одна его утверждённая картинка (лицо, облик или лист: в облике и листе лицо уже есть).
@@ -2086,6 +2096,19 @@ function jobPlan(job){
   // предмет по умолчанию квадратный, но гид может попросить 16:9 или 9:16 (несколько видов рядом, широкий предмет)
   if(job.kind==='prop' && (job.aspect==='16:9' || job.aspect==='9:16')) aspect=job.aspect;
   return {job, kind:job.kind, subject:subj, refs:refs.slice(0,5), aspect, canFmt:['prop','location','keyframe'].includes(job.kind)};
+}
+/* Кадр превиза для опорного кадра, когда гид его не назвал: 1) кадр — первый кадр куска видео → первый план этого куска;
+   2) номер плана в названии кадра или в промпте («պլան 3», «shot 3»); 3) в превизе всего один план. Иначе null. */
+function pvzFrameFor(subj, job){
+  const frames=(live.assets||[]).filter(a=>a.kind==='photo' && a.previz && a.approved && a.url); if(!frames.length) return null;
+  const byN=n=>frames.filter(a=>a.subject==='Պրևիզ · պլան '+n).pop()||null;
+  const clean=x=>String(x||'').replace(/\s*\[.*$/,'').replace(/\s*\(№\s*\d+\)\s*$/,'').replace(/#\d+$/,'').trim();
+  const got=pvzScheme(), TL=got&&got.sc ? pvzTimeline(got.sc) : null;
+  if(TL) for(const t of [...(live.turns||[])].reverse()){ const v=t&&t.video_job;
+    if(v && clean(v.first)==='keyframe:'+subj){ const idx=vidShots(v.shots, TL); const f=idx.length ? byN(TL.shots[idx[0]].n) : null; if(f) return f; } }
+  const m=/(?:պլան|shot|plan)\s*№?\s*(\d+)/i.exec(subj+' '+String(job.prompt||''));
+  if(m){ const f=byN(m[1]); if(f) return f; }
+  return frames.length===1 ? frames[0] : null;
 }
 /* Пример и «зачем» перед каждой генерацией. Картинки лежат в examples/<вид>.jpg (выдуманный герой, не TDR). */
 const KIND_EX={
