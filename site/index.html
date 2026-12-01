@@ -149,6 +149,9 @@ details.why[open]>summary:after{transform:rotate(180deg)}
 /* карточка видео: ролик превиза среди образцов, проверка перед запуском, кнопка «Գեներացնել» с ценой */
 .base-grid video{width:100%;height:210px;object-fit:cover;border-radius:10px;display:block;margin-bottom:4px;background:#222}
 .base-grid a.vid-clip.off{opacity:.45}
+.vid-what{background:#fff;border-color:var(--line);font-size:15px;line-height:1.45}
+.vid-prompt{background:#fff;border-color:var(--line);cursor:pointer}
+.vid-prompt>summary b{display:inline}
 .vid-check{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:13.5px;line-height:1.45}
 .vid-check>div{margin:3px 0}
 .vid-go{display:block;width:100%;margin-top:10px;padding:13px 14px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:inherit;font-size:15.5px;font-weight:600;cursor:pointer}
@@ -1927,6 +1930,7 @@ async function liveFlow(id){
               cur.video_shown=false; continue;
             }
             if(!cur.video_shown){ await card(videoCard(vplan), id); cur.video_shown=true; }
+            else { const ws=chat.querySelectorAll('.vid-edit'), w=ws[ws.length-1], b=w&&w.closest('.card')&&w.closest('.card').querySelector('p b'); if(w && b && b.textContent==='Տեսանյութ · կտոր '+vplan.piece) w.innerHTML=vidBlock(vplan); }
             cur.vblocked=vidCheck(vplan).filter(c=>c.lv==='bad').map(c=>c.en).filter(Boolean).join('; '); liveSave();
           } else {
             cur.vblocked='video generation is not switched on in this app yet (the server has no video key)';
@@ -2251,11 +2255,22 @@ function videoPlan(job, cur){
   const usable=a=>a && a.url && !/^data:/.test(a.url) && a.kind!=='track' && a.kind!=='scheme' && !(a.kind==='photo'&&a.previz);   // кадры превиза с болванками в видео не идут
   const lost=[];
   let first=find(job.first); if(job.first && !first) lost.push(String(job.first)); if(!usable(first)) first=null;
-  let refs=[]; for(const u of (Array.isArray(job.uses)?job.uses:[])){ const a=find(u); if(!a){ if(!/^photo:Պրևիզ/.test(String(u))) lost.push(String(u)); } else if(usable(a) && a!==first && !refs.includes(a)) refs.push(a); }
-  let shots=[], t0=0, sec=0; const got=pvzScheme();
+  // В видео идут только: первый (опорный) кадр, образец героя (лист или облик и лицо), предметы и ролик превиза (правило Арама, 02.12).
+  // Место и остальные кадры гид мог назвать по привычке: их не берём. Пользователь может добавить любую картинку сам.
+  const KEEP=['sheet','look','face','prop'];
+  let refs=[]; for(const u of (Array.isArray(job.uses)?job.uses:[])){ const k=String(u).split(':')[0].trim(), byNum=/^№/.test(String(u).trim());
+    if(!KEEP.includes(k) && !byNum) continue;
+    const a=find(u); if(!a){ lost.push(String(u)); continue; }
+    if(usable(a) && KEEP.includes(a.kind) && a!==first && !refs.includes(a)) refs.push(a); }
+  refs=refs.filter(a=>!(a.kind==='look' && refs.some(x=>x.kind==='sheet' && x.subject===a.subject)));   // лист уже содержит облик
+  for(const a of refs.slice()){ if(a.kind!=='sheet' && a.kind!=='look') continue;   // к листу или облику героя сами добавляем его утверждённое лицо
+    const f=(live.assets||[]).find(x=>x.approved && x.kind==='face' && x.subject===a.subject && usable(x)); if(f && !refs.includes(f)) refs.push(f); }
+  { const heroes=[...new Set(refs.filter(a=>a.kind!=='prop').map(a=>a.subject))], ord={sheet:0,look:0,face:1,prop:2};
+    refs=refs.map((a,i)=>[a,i]).sort((x,y)=>(x[0].kind==='prop')-(y[0].kind==='prop') || heroes.indexOf(x[0].subject)-heroes.indexOf(y[0].subject) || ord[x[0].kind]-ord[y[0].kind] || x[1]-y[1]).map(x=>x[0]); }
+  let shots=[], lines=[], t0=0, sec=0; const got=pvzScheme();
   if(got && got.sc){ const TL=pvzTimeline(got.sc), idx=vidShots(job.shots, TL);
-    if(idx.length){ const a=TL.shots[idx[0]], b=TL.shots[idx[idx.length-1]]; shots=idx.map(i=>TL.shots[i].n); t0=a.t0; sec=Math.round((b.t0+b.sec-a.t0)*100)/100; } }
-  const plan={job, piece, first, refs:refs.slice(0,8), lost, shots, clipT0:t0, clipSec:sec, duration:Math.max(1,Math.round(Number(job.sec)||sec||5)),
+    if(idx.length){ const a=TL.shots[idx[0]], b=TL.shots[idx[idx.length-1]]; shots=idx.map(i=>TL.shots[i].n); lines=idx.map(i=>({n:TL.shots[i].n, sec:TL.shots[i].sec, text:TL.shots[i].text})); t0=a.t0; sec=Math.round((b.t0+b.sec-a.t0)*100)/100; } }
+  const plan={job, piece, text:String(job.text||'').trim().slice(0,700), lines, first, refs:refs.slice(0,8), lost, shots, clipT0:t0, clipSec:sec, duration:Math.max(1,Math.round(Number(job.sec)||sec||5)),
     aspect: live.format==='16:9'?'16:9':'9:16', model:vidModel('').id, res:'720p', useClip:true, clip:null, clipErr:'', turn:cur};
   const e=cur && cur.v_edit;   // то, что пользователь поправил в карточке, важнее выбора гида
   if(e){ const by=u=>(live.assets||[]).find(a=>a.url===u);
@@ -2449,9 +2464,11 @@ function vidBlock(plan){
   if(plan.clip) cells.push(`<a class="vid-clip${plan.useClip?'':' off'}"><video src="${esc(plan.clip.url)}" muted loop playsinline controls preload="metadata"></video><span>🎥 տեսախցիկի շարժումը · պրևիզ առանց ֆիգուրների · ${vidSec(plan.clip.sec)} վ</span><span class="ref-x" role="button" onclick="vidEdit('clip')">${plan.useClip?'✕ հանել':'↩ վերադարձնել'}</span></a>`);
   const canRec=!plan.clip && ['norec','upload','slow','3d','fps'].includes(plan.clipErr);
   const prices=info.models.map(x=>`<li><b>${esc(x.name)}</b> · 720p ≈ ${vidUsd(vidCost(plan,x,'720p'))} · 1080p ≈ ${vidUsd(vidCost(plan,x,'1080p'))}${x.recommended?' · ⭐ ավելի էժան':''}</li>`).join('');
-  return `<div class="rec base-refs"><b>📌 Մուտքային տվյալներ՝ ինչից եմ ստեղծելու</b><div class="base-grid">${cells.join('')||'<div class="cap">Նմուշներ չկան։</div>'}</div>
+  const lines=(plan.lines||[]).map(l=>`Պլան ${esc(String(l.n))} · ${l.sec} վ${l.text?' — '+esc(l.text):''}`).join('<br>');
+  const what=`<div class="rec vid-what"><b>🎬 Ինչ է լինելու այս կտորում</b>${plan.text?`<div>${md(plan.text)}</div>`:''}${lines?`<div class="cap" style="margin-top:6px">${lines}</div>`:''}${!plan.text&&!lines?'<div class="cap">Նկարագրությունը պրոմպտում է՝ ներքևում։</div>':''}</div>`;
+  return `${what}<div class="rec base-refs"><b>📌 Ինչից եմ ստեղծելու</b><div class="cap">Տեսանյութի մեջ մտնում են միայն՝ առաջին կադրը, հերոսի նմուշը, առարկան և պրևիզը։ Ուրիշ նկար պետք է՝ ավելացրեք ներքևի կոճակով։</div><div class="base-grid">${cells.join('')||'<div class="cap">Նմուշներ չկան։</div>'}</div>
       <span class="ref-add" role="button" onclick="vidEdit('pick')">➕ Ավելացնել նմուշ</span>${canRec?` <span class="ref-add" role="button" onclick="vidEdit('rec')">🎥 Տեսագրել պրևիզը</span>`:''}<div class="ref-pick" hidden></div></div>
-    <details class="cap" style="margin:6px 0"><summary>📝 Պրոմպտ</summary><div style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(plan.job.prompt||'')}</div><div class="cap" style="margin-top:6px">Պրոմպտի վերջում հավելվածն ինքն է ավելացնում, թե որ նկարն ինչի համար է, և որ տեսախցիկի շարժումը վերցվի պրևիզից։</div></details>
+    <details class="rec vid-prompt"><summary><b>📝 Պրոմպտ</b> · սեղմեք՝ կարդալու համար</summary><div style="white-space:pre-wrap;font-size:13px;margin-top:8px">${esc(plan.job.prompt||'')}</div><div class="cap" style="margin-top:6px">Պրոմպտի վերջում հավելվածն ինքն է ավելացնում, թե որ նկարն ինչի համար է, և որ տեսախցիկի շարժումը վերցվի պրևիզից։</div></details>
     <div class="fmt-row"><span class="cap">Մոդել՝</span>${info.models.map(x=>`<span class="fmt-b${x.id===m.id?' on':''}" role="button" onclick="vidEdit('model','${x.id}')">${esc(x.name)}</span>`).join('')}</div>
     <div class="fmt-row"><span class="cap">Որակ՝</span>${['720p','1080p'].map(x=>`<span class="fmt-b${x===plan.res?' on':''}" role="button" onclick="vidEdit('res','${x}')">${x}</span>`).join('')}</div>
     <p class="cap">Ձևաչափ ${esc(plan.aspect)} · տևողություն ${plan.duration} վ${plan.shots.length?' · պրևիզի պլան '+esc(plan.shots.join(', ')):''}</p>
