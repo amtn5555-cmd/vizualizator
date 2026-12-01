@@ -1019,7 +1019,7 @@ async function describeMissing(){
 }
 async function liveCall(){
   await describeMissing(); ensureCodes();
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+')'), hint: refHint(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: refHint(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1539,6 +1539,8 @@ function draftList(){
   for(const a of (live.assets||[])){ if(a.kind==='photo'||a.kind==='track') continue; const k=a.kind+':'+a.subject; n[k]=(n[k]||0)+1; if(!a.approved) out.push({label:k+'#'+n[k], a}); }
   return out;
 }
+/* Черновик, нарисованный раньше утверждённой картинки той же темы: это прежняя версия, гиду её брать нельзя. */
+function oldDraft(a){ const L=live.assets||[], i=L.indexOf(a); return L.some((x,j)=>j>i && x.approved && x.kind===a.kind && x.subject===a.subject); }
 /* Все картинки проекта с их «ярлыками», как их видит гид: вид:герой#N (и вид:герой — для утверждённой, photo:имя — для фото). */
 function picLabels(){
   const n={}, out=[]; ensureCodes();
@@ -1589,14 +1591,21 @@ function adoptPhoto(lab){
   }catch(e){}
   return a;
 }
-function applyApprove(t){
+/* lock = «вид:имя» картинки, которую пользователь только что сам утвердил кнопкой: в ответ на это гид не может
+   подменить её другой версией той же темы (раньше он вписывал старый черновик, и выбор пользователя отменялся). */
+function applyApprove(t, lock){
   const lab=(t&&t.approve_image||'').trim(); if(!lab) return false;
   const own=adoptPhoto(lab);
   if(own){ if(t.image_job && t.image_job.kind===own.kind && t.image_job.subject===own.subject) t.image_done=true; return true; }
+  const sameJob=x=>{ if(t.image_job && t.image_job.kind===x.kind && String(t.image_job.subject||'').trim()===x.subject) t.image_done=true; };
   const ds=draftList(); let d=ds.find(x=>x.label===lab);
+  // ярлык без номера у темы, где утверждённая картинка уже есть, значит её саму: старый черновик на её место не ставим
+  const now=!d && (live.assets||[]).find(x=>x.approved && x.kind!=='photo' && x.kind!=='track' && x.kind+':'+x.subject===lab);
+  if(now){ sameJob(now); return true; }
   if(!d && !/#\d+$/.test(lab)) d=ds.filter(x=>x.label.startsWith(lab+'#')).pop();   // «последнюю» без номера
   if(!d) return false;
   const a=d.a;
+  if(lock && a.kind+':'+a.subject===lock){ sameJob(a); return true; }
   live.assets.forEach(x=>{ if(x.kind===a.kind && x.subject===a.subject) x.approved=false; });
   a.approved=true;
   if(t.image_job && t.image_job.kind===a.kind) t.image_done=true;
@@ -1831,7 +1840,7 @@ async function liveFlow(id){
     tr.remove(); guard(id);
     live.msgs.push({role:'assistant', content:res.content});
     live.turns.push(res.parsed);
-    applyApprove(res.parsed);
+    applyApprove(res.parsed, live.userApproved); live.userApproved='';
     await liveRender(id, res.parsed, true);
     liveSave();
     }
@@ -1868,7 +1877,7 @@ async function liveFlow(id){
         r = await prompt(id,{options:opts, own:true, free:true, placeholder:cur.input_hint||'Իմ պատասխանը…'});
         { // «✅ Հաստատել вид:имя#N» — имя может быть из нескольких слов («Կանաչ ճանճը»), поэтому ищем ярлык целиком
           const hit=/✅|հաստատ/i.test(r.label) && draftList().sort((x,y)=>y.label.length-x.label.length).find(d=>r.label.includes(d.label));
-          if(hit && applyApprove({approve_image:hit.label, image_job:cur.image_job})){ liveSave();
+          if(hit && applyApprove({approve_image:hit.label, image_job:cur.image_job})){ live.userApproved=hit.a.kind+':'+hit.a.subject; liveSave();
             if(hit.a.kind==='scheme' && !live.previzOk && schemeData(hit.a)){ hit.a.pvzShown=true; await card(previzCard(hit.a), id); liveSave(); } } }
         const mpick = mplan && musicModels().find(m=>musicLabel(m,mplan.duration)===r.label);
         if(mpick){
@@ -2079,7 +2088,7 @@ async function drawLoop(id, plan, model){
     const r2 = await prompt(id,{options:[{label:APPROVE_LABEL,primary:true},{label:redoLabel(model,true)}].concat(others.map(m=>({label:redoLabel(m,false)}))), own:true, free:true, back:false, placeholder:'Ինչ փոխել նկարում…'});
     if(r2.label===APPROVE_LABEL){
       live.assets.forEach(a=>{ if(a.kind===asset.kind && a.subject===asset.subject) a.approved=false; });
-      asset.approved=true; liveSave();
+      asset.approved=true; live.userApproved=asset.kind+':'+asset.subject; liveSave();
       sys(`✅ Հաստատված է՝ ${KIND_HY[asset.kind]||asset.kind} · ${asset.subject}`);
       return `(Օգտատերը հաստատեց նկարը՝ ${asset.kind}:${asset.subject}։ Այժմ այն հաստատված նմուշ է։)`;
     }
