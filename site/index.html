@@ -443,8 +443,13 @@ function me(text, extra){
 const BACK = {back:true};
 let hist = [];          // пройденные узлы для отката
 let nodeAsked = false;  // задал ли текущий узел вопрос
-const BACK_RE = /(^|\s)(մտափոխվ\S*|վերադառնանք|վերադառնալ|վերադարձիր|назад|nazad|передумал\S*|peredumal\S*|back)(\s|$)/i;
-function isBackText(t){ t=String(t).trim().toLowerCase(); return t.split(/\s+/).length<=5 && (BACK_RE.test(t) || /^հետ([\s,.!]|$)/.test(t)); }
+/* «Назад» словами — только чистая команда: «հետ», «վերադառնանք», «արի վերադառնանք նախորդ հարցին», «назад».
+   Если в фразе сказано, К ЧЕМУ вернуться («վերադառնանք կտոր Ա-ին»), это просьба гиду, а не отмена последнего ответа:
+   раньше такая фраза откатывала разговор на шаг, и гид её не получал. */
+const BACK_W = /^(հետ|մտափոխվ\S*|վերադառնանք|վերադառնալ|վերադարձիր|назад|nazad|передумал\S*|peredumal\S*|back)$/i;
+const BACK_FILL = /^(արի|արեք|եկ|եկեք|մի|հատ|խնդրում|եմ|ես|նախորդ|նախորդին|հարցին|հարցը|քայլ|քայլին|давай|давайте|пожалуйста|я|к|на|шаг|предыдущему|предыдущий|вопросу|вопрос|go|let's|lets|please|one|step|to|the|previous|question)$/i;
+function isBackText(t){ const w=String(t).trim().toLowerCase().replace(/[.,!?։՝…«»"']/g,' ').split(/\s+/).filter(Boolean);
+  return w.length>0 && w.length<=5 && w.some(x=>BACK_W.test(x)) && w.every(x=>BACK_W.test(x)||BACK_FILL.test(x)); }
 function sys(text){
   const d=document.createElement('div'); d.className='sys'; d.textContent=text; chat.appendChild(d); scroll();
 }
@@ -1973,6 +1978,7 @@ async function liveFlow(id){
         if(e!==BACK) throw e;
         guard(id);
         live.msgs.pop(); live.msgs.pop(); live.turns.pop();
+        { const p=live.turns[live.turns.length-1]; if(p && p.video_job && !p.video_done && !p.v_task) p.video_shown=false; }   // карточку видео этого шага показываем заново: в старой кнопка уже не действует
         sys('↩ Վերադառնում ենք նախորդ հարցին');
         await liveRender(id, live.turns[live.turns.length-1], false);
         liveSave();
