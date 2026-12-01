@@ -265,9 +265,15 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
 #pvzOv{position:fixed;inset:0;z-index:9999;background:#1d1b19;color:#f3eee8;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 12px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center}
 #pvzOv .pvz-bar{position:sticky;top:0;width:100%;max-width:720px;display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 0 10px;background:#1d1b19;z-index:1}
 #pvzOv .pvz-x{width:36px;height:36px;border-radius:50%;border:0;background:#3a3531;color:#fff;font-size:18px;cursor:pointer}
-#pvzOv .pvz-stage{position:relative;border-radius:12px;overflow:hidden;background:#000;line-height:0}
+#pvzOv .pvz-stage{position:relative;border-radius:12px;overflow:hidden;background:#000;line-height:0;flex:none}
+#pvzOv .pvz-main{display:flex;flex-direction:column;align-items:center;width:100%;flex:none}
+#pvzOv .pvz-left,#pvzOv .pvz-right{display:flex;flex-direction:column;align-items:center;max-width:100%}
+#pvzOv .pvz-left{flex:none}
+#pvzOv .pvz-main:not(.side) .pvz-left,#pvzOv .pvz-main:not(.side) .pvz-right{width:100%}
+#pvzOv .pvz-main.side{flex-direction:row;justify-content:center;align-items:flex-start;gap:24px}
+#pvzOv .pvz-main.side .pvz-right{width:340px;flex:none}
 #pvzOv canvas{display:block}
-#pvzOv .pvz-hud{position:absolute;left:0;right:0;bottom:0;padding:8px 10px;font-size:12.5px;line-height:1.35;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.65));color:#fff}
+#pvzOv .pvz-hud{width:100%;max-width:720px;box-sizing:border-box;padding:8px 2px 0;font-size:13.5px;line-height:1.4;color:#f3eee8;text-align:center}
 #pvzOv .pvz-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px;max-width:720px}
 #pvzOv .pvz-s,#pvzOv .pvz-b{border:1px solid #4a443f;background:#2a2724;color:#f3eee8;border-radius:999px;padding:7px 12px;font-size:13.5px;cursor:pointer}
 #pvzOv .pvz-s.on{background:#e2684a;border-color:#e2684a}
@@ -1356,47 +1362,64 @@ async function openPreviz(){
   const fmt=live.format||'9:16', aspect=fmt==='16:9'?16/9:9/16;
   const ov=document.createElement('div'); ov.id='pvzOv';
   ov.innerHTML=`<div class="pvz-bar"><b>🎬 Պրևիզ · ${esc(got.a.subject)}</b><button class="pvz-x" onclick="pvzClose()" aria-label="Փակել">✕</button></div>
-   <div class="pvz-stage"><canvas id="pvzCv"></canvas><div class="pvz-lbl" id="pvzLbl"></div><canvas class="pvz-map" id="pvzMap" width="240" height="240"></canvas><div class="pvz-hud" id="pvzHud"></div></div>
+   <div class="pvz-main" id="pvzMain"><div class="pvz-left">
+   <div class="pvz-stage"><canvas id="pvzCv"></canvas><div class="pvz-lbl" id="pvzLbl"></div><canvas class="pvz-map" id="pvzMap" width="240" height="240"></canvas></div>
+   <div class="pvz-hud" id="pvzHud"></div>
+   </div><div class="pvz-right">
    <div class="pvz-row" id="pvzShots"></div>
    <div class="pvz-row"><button class="pvz-b" id="pvzPlay">▶️ Դիտել ամբողջը</button><button class="pvz-b" id="pvzFig">👤 Ֆիգուրներով</button><button class="pvz-b on" id="pvzTag">🏷 Անուններ</button><button class="pvz-b on" id="pvzMapB">🗺 Քարտեզ</button><button class="pvz-b" id="pvzRec">⬇️ Ներբեռնել տեսանյութը</button></div>
    <div class="pvz-note" id="pvzNote">Գունավոր ֆիգուրները ցույց են տալիս, թե որտեղ է հերոսը և ուր է նայում (փոքր հերոսը մեծացված է, որ երևա)։ Վերևի քարտեզում՝ տեսախցիկը և հերոսի ճանապարհը։ Տեսախցիկները՝ ըստ հաստատված միզանսցենի։ Ինչ-որ բան այն չէ՞․ փակեք և գրեք ուղղումը՝ կուղղեմ սխեման, և պրևիզը կվերակառուցվի։</div>
-   <button class="pvz-ok" id="pvzOk">✅ Հաստատել պրևիզը</button>`;
+   <button class="pvz-ok" id="pvzOk">✅ Հաստատել պրևիզը</button></div></div>`;
   document.body.appendChild(ov);
   const cv=document.getElementById('pvzCv'), hud=document.getElementById('pvzHud');
-  const fit=()=>{ const mw=Math.min(ov.clientWidth-24, 720), mh=Math.max(220, window.innerHeight*.58); let w=mw, h=w/aspect; if(h>mh){ h=mh; w=h*aspect; } cv.style.width=w+'px'; cv.style.height=h+'px'; return [w,h]; };
   let view; try{ view=await pvzBuild(got.sc, cv, aspect); }catch(e){ hud.textContent='⚠️ 3D-ն չբացվեց այս սարքում ('+(e&&e.message||e)+')'; return; }
   const st={view, t:0, play:false, figs:true, stop:false, only:-1, tags:true, map:true, big:true}; PVZ=st;
   if(view.TL.heroes.some(h=>h.boost>1)){ const bb=document.createElement('button'); bb.className='pvz-b on'; bb.textContent='🔍 Հերոսը մեծացված'; bb.onclick=()=>{ st.big=!st.big; bb.classList.toggle('on',st.big); bb.textContent=st.big?'🔍 Հերոսը մեծացված':'📏 Իրական չափ'; draw(); }; document.getElementById('pvzTag').before(bb); }
-  const [w,h]=fit(); view.resize(w,h);
   const TL=view.TL, fmtT=x=>(Math.round(x*10)/10).toFixed(1);
-  const lblEl=document.getElementById('pvzLbl'), mapEl=document.getElementById('pvzMap');
-  const draw=()=>{ const r=view.setTime(st.t, st.figs, st.big); view.overlay(lblEl, st.map?mapEl:null, st.tags, st.figs); mapEl.style.display=st.map?'':'none'; hud.innerHTML=`<b>Պլան ${esc(r.s.n)}</b> · ${fmtT(r.local)} / ${r.s.sec} վ${r.s.text?`<br>${esc(r.s.text)}`:''}`;
-    document.querySelectorAll('#pvzShots .pvz-s').forEach((b,i)=>b.classList.toggle('on',i===r.si)); return r; };
+  const hudHtml=(s,loc)=>`<b>Պլան ${esc(s.n)}</b> · ${fmtT(loc)} / ${s.sec} վ${s.text?`<br>${esc(s.text)}`:''}`;
   document.getElementById('pvzShots').innerHTML=TL.shots.map((s,i)=>`<button class="pvz-s" data-i="${i}">${esc(s.n)} · ${s.sec} վ</button>`).join('');
-  document.querySelectorAll('#pvzShots .pvz-s').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i; st.t=TL.shots[i].t0; st.only=i; st.play=true; loop(); });
+  /* Экран берёт всю высоту окна, что остаётся от шапки, текста плана и ряда планов. Текст плана стоит под экраном; место под него
+     считается по самому длинному плану, чтобы кнопки ниже не прыгали. Вертикальный экран на широком окне: кнопки справа от него. */
+  const fit=()=>{ const bar=ov.querySelector('.pvz-bar'), main=document.getElementById('pvzMain'), keep=hud.innerHTML;
+    const side=aspect<1 && ov.clientWidth>=760; main.classList.toggle('side',side);
+    const chipsH=side ? 0 : Math.min(110, document.getElementById('pvzShots').offsetHeight+10);
+    const availH=window.innerHeight-bar.offsetHeight-chipsH-18, mw=side ? ov.clientWidth-24-24-340 : Math.min(ov.clientWidth-24, 1100);
+    let w=mw, h=w/aspect, hh=0;
+    for(let k=0;k<3;k++){ hud.style.width=side ? Math.max(300,Math.round(w))+'px' : ''; hud.style.minHeight=''; hh=0;
+      for(const s of TL.shots){ hud.innerHTML=hudHtml(s,0); hh=Math.max(hh,hud.offsetHeight); }
+      const mh=Math.max(220, availH-Math.min(hh, window.innerHeight*.3)); w=mw; h=w/aspect; if(h>mh){ h=mh; w=h*aspect; } }
+    hud.innerHTML=keep; hud.style.minHeight=hh+'px'; cv.style.width=w+'px'; cv.style.height=h+'px'; return [w,h]; };
+  const [w,h]=fit(); view.resize(w,h);
+  const lblEl=document.getElementById('pvzLbl'), mapEl=document.getElementById('pvzMap');
+  const draw=()=>{ const r=view.setTime(st.t, st.figs, st.big); view.overlay(lblEl, st.map?mapEl:null, st.tags, st.figs); mapEl.style.display=st.map?'':'none'; hud.innerHTML=hudHtml(r.s, r.local);
+    document.querySelectorAll('#pvzShots .pvz-s').forEach((b,i)=>b.classList.toggle('on',i===r.si)); return r; };
+  document.querySelectorAll('#pvzShots .pvz-s').forEach(b=>b.onclick=()=>{ if(st.rec) return; const i=+b.dataset.i; st.t=TL.shots[i].t0; st.only=i; st.play=true; loop(); });
   let last=0;
   function loop(){ if(st.stop) return; last=performance.now(); const tick=(now)=>{ if(st.stop||!st.play) return; st.t+=Math.min(.1,(now-last)/1000); last=now;
       const end = st.only>=0 ? TL.shots[st.only].t0+TL.shots[st.only].sec : TL.total;
       if(st.t>=end){ st.t=Math.max(0,end-0.001); draw(); st.play=false; if(st.onEnd){ const f=st.onEnd; st.onEnd=null; f(); } return; }
       draw(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
-  document.getElementById('pvzPlay').onclick=()=>{ st.t=0; st.only=-1; st.play=true; loop(); };
+  document.getElementById('pvzPlay').onclick=()=>{ if(st.rec) return; st.t=0; st.only=-1; st.play=true; loop(); };
   document.getElementById('pvzFig').onclick=(e)=>{ st.figs=!st.figs; e.target.textContent=st.figs?'👤 Ֆիգուրներով':'⬜ Մաքուր (առանց ֆիգուրների)'; draw(); };
   document.getElementById('pvzTag').onclick=(e)=>{ st.tags=!st.tags; e.target.classList.toggle('on',st.tags); draw(); };
   document.getElementById('pvzMapB').onclick=(e)=>{ st.map=!st.map; e.target.classList.toggle('on',st.map); draw(); };
   document.getElementById('pvzRec').onclick=(e)=>pvzRecord(st, e.target, draw, loop);
-  document.getElementById('pvzOk').onclick=(e)=>pvzApprove(st, e.target, draw);
+  document.getElementById('pvzOk').onclick=(e)=>{ if(!st.rec) pvzApprove(st, e.target, draw); };
   window.addEventListener('resize', ()=>{ if(PVZ===st){ const [a,b]=fit(); view.resize(a,b); draw(); } });
   draw(); st.play=true; loop();
 }
 function pvzRecord(st, btn, draw, loop){
+  if(st.rec) return;
   const cv=document.getElementById('pvzCv');
   if(!cv.captureStream || typeof MediaRecorder==='undefined'){ btn.textContent='⚠️ Այս բրաուզերը չի կարող ձայնագրել'; return; }
   const type=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
   const rec=new MediaRecorder(cv.captureStream(24), type?{mimeType:type}:{}), parts=[];
   rec.ondataavailable=e=>{ if(e.data&&e.data.size) parts.push(e.data); };
   rec.onstop=()=>{ const blob=new Blob(parts,{type:rec.mimeType||type||'video/webm'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
-    a.download=`previz_${st.figs?'figures':'clean'}.${/mp4/.test(blob.type)?'mp4':'webm'}`; document.body.appendChild(a); a.click(); a.remove(); btn.textContent='⬇️ Ներբեռնել տեսանյութը'; btn.disabled=false; };
-  btn.textContent='⏺ Ձայնագրում եմ…'; btn.disabled=true;
+    a.download=`previz_${st.figs?'figures':'clean'}.${/mp4/.test(blob.type)?'mp4':'webm'}`; document.body.appendChild(a); a.click(); a.remove(); clearInterval(tm); st.rec=false; btn.textContent='⬇️ Ներբեռնել տեսանյութը'; btn.disabled=false; };
+  // пишем всё целиком, от первого плана до последнего, какой бы план ни был выбран до этого
+  const total=Math.round(st.view.TL.total), say=()=>{ btn.textContent=`⏺ Տեսագրում եմ բոլոր պլանները… ${Math.min(total,Math.floor(st.t))} / ${total} վ`; };
+  st.rec=true; btn.disabled=true; say(); const tm=setInterval(say,250);
   st.t=0; st.only=-1; st.play=true; st.onEnd=()=>setTimeout(()=>rec.stop(),200); rec.start(); loop();
 }
 async function pvzApprove(st, btn, draw){
