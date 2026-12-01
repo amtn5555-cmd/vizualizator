@@ -626,7 +626,7 @@ async function imageCounts(env) {
     models: await modelList(env) };
 }
 // Внешность людей не отдаём на откуп модели: Seedream и другие по умолчанию тянут лица к восточноазиатскому типу.
-// Если в запросе нет национальности — по умолчанию европейская внешность (решение Ашота); восточноазиатские черты только если их прямо попросили.
+// Если в запросе нет национальности — по умолчанию европейская внешность (решение Арама); восточноазиатские черты только если их прямо попросили.
 const ETHNIC_RE = /nigerian|ethiopian|somali|kenyan|afro|brazilian|mexican|pakistani|bangladeshi|indonesian|malay|polynesian|native american|aboriginal|egyptian|moroccan|mixed[- ]race|biracial|armenian|caucasian|european|african|arab|persian|iranian|georgian|russian|ukrainian|indian|latin|hispanic|middle[- ]eastern|west asian|turkish|kurdish|jewish|greek|italian|spanish|french|german|slavic|scandinavian|east asian|chinese|japanese|korean|vietnamese|thai|filipino|mongol|same person as in the attached/i;
 const EAST_ASIAN_RE = /east asian|chinese|japanese|korean|vietnamese|thai|filipino|mongol|(?<!(west|central|south) )\basian\b/i;
 function ethnicLock(kind, prompt, hasRefs) {

@@ -1927,7 +1927,7 @@ function modelByLabel(label, fn){ return imgModels().find(m=>fn(m)===label) || n
 const APPROVE_LABEL='✅ Հաստատել';
 function jobPlan(job){
   // Правка готовой картинки — всегда НОВАЯ чистая генерация с правкой в промпте и с утверждёнными образцами.
-  // Старую картинку генератору не даём: перерисовка поверх неё портит качество (решение Ашота).
+  // Старую картинку генератору не даём: перерисовка поверх неё портит качество (решение Арама).
   if(job.edit_of && job.edit_of.trim()){
     const lab=job.edit_of.trim(), pl=picLabels();
     const hit=pl.find(p=>p.label===lab) || pl.find(p=>lab.includes(p.label));
