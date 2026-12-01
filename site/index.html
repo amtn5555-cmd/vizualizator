@@ -146,6 +146,15 @@ details.why[open]>summary:after{transform:rotate(180deg)}
 .ref-sec[open]{padding-bottom:12px}
 .ref-sec .base-grid{margin-top:2px}
 .row:has(~ .row) .ref-x,.row:has(~ .row) .ref-add,.row:has(~ .row) .ref-pick{display:none}
+/* карточка видео: ролик превиза среди образцов, проверка перед запуском, кнопка «Գեներացնել» с ценой */
+.base-grid video{width:100%;height:210px;object-fit:cover;border-radius:10px;display:block;margin-bottom:4px;background:#222}
+.base-grid a.vid-clip.off{opacity:.45}
+.vid-check{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:13.5px;line-height:1.45}
+.vid-check>div{margin:3px 0}
+.vid-go{display:block;width:100%;margin-top:10px;padding:13px 14px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:inherit;font-size:15.5px;font-weight:600;cursor:pointer}
+.vid-go[disabled]{background:#cfc6bb;cursor:not-allowed}
+.vid-out{width:100%;max-height:70vh;display:block;border-radius:12px 12px 0 0;background:#000}
+.row:has(~ .row) .vid-go,.row:has(~ .row) .vid-live{display:none}
 .typing{display:inline-flex;gap:4px;padding:14px 16px}
 .typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -846,7 +855,7 @@ const AVA=particleSVG(ICONS.orb,{density:1.3,dust:4,seed:21,links:false});
 /* ---------- Կենդանի ռեժիմ: живой мозг (модель через API) ---------- */
 /* Методика и ключ живут на сервере (server/worker.js). Здесь только адрес сервера. */
 const LIVE_SERVER_DEFAULT = 'https://vizualizator.amtn5555.workers.dev';
-let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], format:'', title:'', previzOk:false };
+let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], videos:[], format:'', title:'', previzOk:false };
 /* ---------- Проекты: у каждого свой разговор, записи этапов и картинки ---------- */
 const PJ_KEY='viz_projects', CUR_KEY='viz_cur';
 function projList(){ try{ return JSON.parse(localStorage.getItem(PJ_KEY)||'[]'); }catch(e){ return []; } }
@@ -931,6 +940,8 @@ function stageRecord(i){
   }
   const tr=(live.assets||[]).filter(a=>a.approved&&a.kind==='track');
   if(sn===5 && tr.length) h+=`<div class="rec"><b>🎵 Հաստատված երգ</b>${tr.map(a=>`<div class="cap" style="margin-top:6px">${esc(a.subject)} · ${Math.round(a.duration||0)} վրկ${a.own?' · ձեր ֆայլը':''}</div><audio src="${esc(a.url)}" controls preload="metadata" style="width:100%;margin-top:4px"></audio>`).join('')}</div>`;
+  const vids=(live.videos||[]).filter(v=>v.type==='video'&&v.approved);
+  if(sn===7 && vids.length) h+=`<div class="rec"><b>🎬 Հաստատված տեսանյութեր</b>${vids.map(v=>`<div class="cap" style="margin-top:6px">Կտոր ${esc(v.piece)} · ${v.sec} վ · ${esc(v.model||'')} ${esc(v.res||'')}</div><video src="${esc(v.url)}" controls playsinline preload="metadata" style="width:100%;max-height:60vh;margin-top:4px;border-radius:10px;background:#000"></video>`).join('')}</div>`;
   /* В записи шага — только итог: последняя утверждённая версия каждой картинки. Присланные фото, пометки и черновики сюда не попадают. */
   const kinds = sn===2?['face','look','sheet']:sn===3?['location']:sn===3.5?['prop']:sn===6?['scheme','keyframe']:[];
   if(sn===6 && pvzScheme()) h+=`<div class="rec"><b>🎬 Պրևիզ ${live.previzOk?'· հաստատված ✅':''}</b><button type="button" class="scr-btn" onclick="closeSheet();openPreviz()">▶️ Բացել պրևիզը</button></div>`;
@@ -1025,7 +1036,7 @@ async function describeMissing(){
 }
 async function liveCall(){
   await describeMissing(); ensureCodes();
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint()].filter(Boolean).join(' '), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint()].filter(Boolean).join(' '), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1771,7 +1782,7 @@ const IDB={ db:null,
 let lastSaved=null, saveWarned=false;
 function liveSave(){
   const data={msgs:stripImgs(live.msgs), turns:live.turns, storyV:live.storyV, lastStory:live.lastStory, cost:live.cost||0, tok:live.tok||0, stage:curStage, sv:2,
-    notes:live.notes, assets:live.assets, format:live.format, title:live.title, previzOk:!!live.previzOk, html:chatSnapshot(), t:Date.now()};
+    notes:live.notes, assets:live.assets, videos:live.videos||[], format:live.format, title:live.title, previzOk:!!live.previzOk, html:chatSnapshot(), t:Date.now()};
   lastSaved=data; const key=saveKey();
   let lsOk=false;
   try{ localStorage.setItem(key, JSON.stringify(data)); lsOk=true; }
@@ -1841,14 +1852,14 @@ async function liveLoad(){
 function newProject(){ projNew(); closeSheet(); restart(); }
 async function liveFlow(id){
   live.cost=0; live.tok=0; updateModeBadge();
-  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.format=''; live.title=''; live.previzOk=false; hist=[]; setStage(-1); showTitle();
+  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.videos=[]; live.format=''; live.title=''; live.previzOk=false; hist=[]; setStage(-1); showTitle();
   let userContent='(Օգտատերը նոր բացեց հավելվածը։ Սկսիր զրույցը։)';
   await cloudPull(); guard(id);
   let saved=await liveLoad(); let resume=false;
   if(saved && saved.turns.length===1 && (saved.msgs||[]).length<=2) saved=null;   // в проекте только приветствие — здороваемся заново (по новым правилам)
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
-      notes:saved.notes||{}, assets:saved.assets||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
+      notes:saved.notes||{}, assets:saved.assets||[], videos:saved.videos||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
     chat.innerHTML=saved.html||''; setStage(stageFix(saved)); updateModeBadge(); try{ decorateMarks(); }catch(e){}
     sys('💾 Վերականգնված է նախորդ զրույցը');
     if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
@@ -1902,6 +1913,26 @@ async function liveFlow(id){
           mplan=mj;
           if(!cur.music_shown){ await card(musicCard(mj), id); cur.music_shown=true; liveSave(); }
         }
+        // Видео: карточка со всеми входами и проверкой; запуск только кнопкой «Գեներացնել» в карточке (на ней цена).
+        const vj = cur.video_job; let vplan=null; curVPlan=null;
+        if(vj && vj.kind==='piece' && !cur.video_done){
+          if(!(live.bal && live.bal.images)){ try{ await fetchBalance(); }catch(e){} guard(id); }
+          if(videoOn()){
+            vplan=videoPlan(vj, cur);
+            await vidPrepare(id, vplan, !!cur.video_shown); guard(id);
+            curVPlan=vplan;
+            if(cur.v_task){   // генерация уже запущена и оплачена (страницу обновили): ждём её
+              const res = await videoLoop(id, vplan, cur.v_task);
+              if(res){ cur.video_done=true; liveSave(); r={label:res}; break; }
+              cur.video_shown=false; continue;
+            }
+            if(!cur.video_shown){ await card(videoCard(vplan), id); cur.video_shown=true; }
+            cur.vblocked=vidCheck(vplan).filter(c=>c.lv==='bad').map(c=>c.en).filter(Boolean).join('; '); liveSave();
+          } else {
+            cur.vblocked='video generation is not switched on in this app yet (the server has no video key)';
+            if(!cur.video_shown){ sys('🎬 Տեսանյութի գեներացիան այս սերվերում միացված չէ։'); cur.video_shown=true; liveSave(); }
+          }
+        }
         const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : [])
           .concat(mplan ? musicModels().map(m=>({label:musicLabel(m,mplan.duration), primary:!!m.recommended && !plan})) : [])
           .concat(autoPicks(cur), cur.options||[]);
@@ -1910,6 +1941,14 @@ async function liveFlow(id){
           const hit=/✅|հաստատ/i.test(r.label) && draftList().sort((x,y)=>y.label.length-x.label.length).find(d=>r.label.includes(d.label));
           if(hit && applyApprove({approve_image:hit.label, image_job:cur.image_job})){ live.userApproved=hit.a.kind+':'+hit.a.subject; liveSave();
             if(hit.a.kind==='scheme' && !live.previzOk && schemeData(hit.a)){ hit.a.pvzShown=true; await card(previzCard(hit.a), id); liveSave(); } } }
+        if(vplan && vplan.go){   // нажата «Գեներացնել» в карточке видео
+          vplan.go=false;
+          const res = await videoLoop(id, vplan);
+          if(!res){ cur.video_shown=false; continue; }   // не запустилось или не вышло: карточку показываем заново
+          cur.video_done=true; liveSave();
+          r = {label:res};
+          break;
+        }
         const mpick = mplan && musicModels().find(m=>musicLabel(m,mplan.duration)===r.label);
         if(mpick){
           const res = await musicLoop(id, mplan, mpick);
@@ -2171,6 +2210,374 @@ async function drawImage(id, plan, model){
   }
   return fail('Շատ երկար է տևում');
 }
+/* ---------- Видео: один кусок ролика через сервер (fal: Kling 4.0 или Seedance 2.5). Платно: только по кнопке с ценой ----------
+   Гид присылает задание video_job (кусок, планы превиза, первый кадр, образцы, промпт). Приложение показывает карточку со всеми
+   входами: первый кадр, образцы с ролями (можно убрать и добавить), чистый ролик превиза этих планов без болванок как образец
+   движения камеры (пишется здесь же из утверждённого превиза), выбор модели и разрешения, проверка и цена на кнопке «Գեներացնել».
+   Ролики превиза и готовые видео лежат в live.videos (не в live.assets: там только картинки и треки). */
+const VID_DEFAULT={enabled:false, day:0, dayLimit:5, maxUsd:10, models:[
+  {id:'kling-4', name:'Kling 4.0', min:3, max:30, refMin:3, rate:{'720p':0.157,'1080p':0.235}, rateRef:{'720p':0.094,'1080p':0.141}, refK:null, recommended:true},
+  {id:'seedance-2-5', name:'Seedance 2.5', min:4, max:30, refMin:1.8, rate:{'720p':0.473,'1080p':1.164}, rateRef:null, refK:0.6}]};
+const VID_ERR={noprev:'պրևիզը հաստատված չէ', shots:'պրևիզում չգտա այս կտորի պլանները', long:'կտորը 30 վայրկյանից երկար է', norec:'դեռ տեսագրված չէ',
+  nomp4:'այս բրաուզերը չի կարող MP4 տեսագրել (բացեք Chrome-ով կամ Safari-ով)', '3d':'3D-ն չբացվեց այս սարքում', upload:'տեսագրությունը չպահպանվեց սերվերում', slow:'տեսագրումն ընդհատվեց (էջը ակտիվ չէր)', fps:'սարքը չհասցրեց նկարել վայրկյանում 24 կադր'};
+let curVPlan=null;
+function vidInfo(){ const v=live.bal&&live.bal.images&&live.bal.images.video; return (v&&v.models&&v.models.length)?v:VID_DEFAULT; }
+function videoOn(){ const v=live.bal&&live.bal.images&&live.bal.images.video; return !!(v&&v.enabled); }
+function vidModel(id){ const l=vidInfo().models; return l.find(m=>m.id===id)||l.find(m=>m.recommended)||l[0]; }
+/* Та же формула, что на сервере (videoPrice): цена в тысячных доллара. out — секунды результата, ref — секунды ролика-образца. */
+function vidPrice(m,res,out,ref){
+  const usd = m.rateRef ? (ref>0 ? m.rateRef[res]*Math.max(ref+out, 2*out) : m.rate[res]*out)
+    : m.rate[res]*(ref>0 ? (ref+out)*m.refK : out);
+  return Math.ceil(usd*1000);
+}
+const vidUsd=c=>'$'+(c/1000).toFixed(2);
+const vidSec=x=>String(Math.round(x*10)/10);
+/* Ролик превиза идёт в генерацию, только если модель его примет по длине. */
+function vidRef(plan, mm){ const m=mm||vidModel(plan.model); return plan.useClip && plan.clip && plan.clip.sec>=m.refMin && plan.clip.sec<=30 ? plan.clip : null; }
+function vidCost(plan, mm, res){ const m=mm||vidModel(plan.model), c=vidRef(plan,m); return vidPrice(m, res||plan.res, plan.duration, c?c.sec:0); }
+function vidGoLabel(plan){ const m=vidModel(plan.model); return `🎬 Գեներացնել · ${m.name} · ${plan.res} · ${plan.duration} վ · ≈ ${vidUsd(vidCost(plan))}`; }
+/* Номера планов куска («3», «1-2», «1,2,4») → планы таймлайна превиза по порядку. */
+function vidShots(str, TL){
+  const ns=[]; String(str==null?'':str).split(/[,;\s]+/).forEach(p=>{ const m=/^(\d+)\s*[-–]\s*(\d+)$/.exec(p);
+    if(m){ for(let i=+m[1]; i<=+m[2] && ns.length<40; i++) ns.push(i); } else if(/^\d+$/.test(p)) ns.push(+p); });
+  return [...new Set(ns)].map(n=>TL.shots.findIndex(s=>parseInt(String(s.n).replace(/[^0-9]/g,''),10)===n)).filter(i=>i>=0).sort((a,b)=>a-b);
+}
+function videoPlan(job, cur){
+  const piece=(String(job.piece||'').trim()||'1').slice(0,40);
+  const find=lab=>{ lab=String(lab||'').replace(/\s*\[.*$/,'').replace(/\s*\(№\s*\d+\)\s*$/,'').replace(/#\d+$/,'').trim();
+    const m=/^№\s*(\d+)$/.exec(lab); if(m) return byCode(m[1]);
+    const k=lab.split(':')[0], sb=lab.slice(k.length+1).trim();
+    return (live.assets||[]).find(a=>a.approved&&a.kind===k&&a.subject===sb&&a.url&&!/^data:/.test(a.url))||null; };
+  const usable=a=>a && a.url && !/^data:/.test(a.url) && a.kind!=='track' && a.kind!=='scheme' && !(a.kind==='photo'&&a.previz);   // кадры превиза с болванками в видео не идут
+  const lost=[];
+  let first=find(job.first); if(job.first && !first) lost.push(String(job.first)); if(!usable(first)) first=null;
+  let refs=[]; for(const u of (Array.isArray(job.uses)?job.uses:[])){ const a=find(u); if(!a){ if(!/^photo:Պրևիզ/.test(String(u))) lost.push(String(u)); } else if(usable(a) && a!==first && !refs.includes(a)) refs.push(a); }
+  let shots=[], t0=0, sec=0; const got=pvzScheme();
+  if(got && got.sc){ const TL=pvzTimeline(got.sc), idx=vidShots(job.shots, TL);
+    if(idx.length){ const a=TL.shots[idx[0]], b=TL.shots[idx[idx.length-1]]; shots=idx.map(i=>TL.shots[i].n); t0=a.t0; sec=Math.round((b.t0+b.sec-a.t0)*100)/100; } }
+  const plan={job, piece, first, refs:refs.slice(0,8), lost, shots, clipT0:t0, clipSec:sec, duration:Math.max(1,Math.round(Number(job.sec)||sec||5)),
+    aspect: live.format==='16:9'?'16:9':'9:16', model:vidModel('').id, res:'720p', useClip:true, clip:null, clipErr:'', turn:cur};
+  const e=cur && cur.v_edit;   // то, что пользователь поправил в карточке, важнее выбора гида
+  if(e){ const by=u=>(live.assets||[]).find(a=>a.url===u);
+    if(typeof e.first==='string') plan.first=e.first ? (by(e.first)||null) : null;
+    if(Array.isArray(e.refs)) plan.refs=e.refs.map(by).filter(Boolean).slice(0,8);
+    if(e.model) plan.model=vidModel(e.model).id; if(e.res==='1080p'||e.res==='720p') plan.res=e.res; if(e.useClip===false) plan.useClip=false; }
+  return plan;
+}
+function imgDims(a){
+  if(!a || a.w) return Promise.resolve();
+  return new Promise(res=>{ const im=new Image(); let d=false; const fin=()=>{ if(!d){ d=true; res(); } };
+    im.onload=()=>{ a.w=im.naturalWidth; a.h=im.naturalHeight; fin(); }; im.onerror=fin; setTimeout(fin,6000); im.src=a.url; });
+}
+/* MP4 из готовых кадров H.264 (один видеотрек, постоянная частота кадров). Нужен, чтобы ролик превиза не зависел от скорости устройства:
+   кадры считаются по одному и кодируются через WebCodecs, а не снимаются с экрана в реальном времени. */
+function mp4Build(samples, desc, W, H, fps){
+  const u32=n=>[n>>>24&255, n>>>16&255, n>>>8&255, n&255], u16=n=>[n>>>8&255, n&255], str=s=>[...s].map(c=>c.charCodeAt(0)), zero=n=>new Array(n).fill(0);
+  const box=(type,...parts)=>{ let len=8; for(const p of parts) len+=p.length; const out=new Uint8Array(len); out.set(u32(len),0); out.set(str(type),4); let o=8; for(const p of parts){ out.set(p,o); o+=p.length; } return out; };
+  const TS=90000, delta=Math.round(TS/fps), n=samples.length, dur=n*delta, durMs=Math.round(n*1000/fps);
+  const MATRIX=[].concat(u32(0x00010000),u32(0),u32(0),u32(0),u32(0x00010000),u32(0),u32(0),u32(0),u32(0x40000000));
+  const ftyp=box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41'));
+  const moov=off=>{
+    const sizes=new Uint8Array(n*4), keys=[]; samples.forEach((s,i)=>{ sizes.set(u32(s.data.length), i*4); if(s.key) keys.push(i+1); });
+    const avc1=box('avc1', zero(6), u16(1), zero(16), u16(W), u16(H), u32(0x00480000), u32(0x00480000), u32(0), u16(1), zero(32), u16(0x0018), u16(0xFFFF), box('avcC', desc));
+    const stbl=box('stbl',
+      box('stsd', u32(0), u32(1), avc1),
+      box('stts', u32(0), u32(1), u32(n), u32(delta)),
+      box('stss', u32(0), u32(keys.length), [].concat(...keys.map(u32))),
+      box('stsc', u32(0), u32(1), u32(1), u32(n), u32(1)),
+      box('stsz', u32(0), u32(0), u32(n), sizes),
+      box('stco', u32(0), u32(1), u32(off)));
+    const minf=box('minf', box('vmhd', u32(1), zero(8)), box('dinf', box('dref', u32(0), u32(1), box('url ', u32(1)))), stbl);
+    const mdia=box('mdia', box('mdhd', u32(0), u32(0), u32(0), u32(TS), u32(dur), u16(0x55c4), u16(0)),
+      box('hdlr', u32(0), u32(0), str('vide'), zero(12), str('VideoHandler'), [0]), minf);
+    const trak=box('trak', box('tkhd', u32(3), u32(0), u32(0), u32(1), u32(0), u32(durMs), zero(8), u16(0), u16(0), u16(0), u16(0), MATRIX, u32(W*65536), u32(H*65536)), mdia);
+    return box('moov', box('mvhd', u32(0), u32(0), u32(0), u32(1000), u32(durMs), u32(0x00010000), u16(0x0100), zero(10), MATRIX, zero(24), u32(2)), trak);
+  };
+  const off=ftyp.length+moov(0).length+8;
+  return new Blob([ftyp, moov(off), box('mdat', ...samples.map(s=>s.data))], {type:'video/mp4'});
+}
+/* Кадры превиза по одному → H.264 → MP4, ровно fps кадров в секунду. Возвращает Blob или null, если браузер так не умеет. */
+async function vidEncodeClip(view, cv, plan, W, H, say){
+  if(typeof VideoEncoder==='undefined' || typeof VideoFrame==='undefined') return null;
+  const fps=30, n=Math.max(1,Math.round(plan.clipSec*fps));
+  let cfg=null;
+  for(const codec of ['avc1.42E01F','avc1.42001F','avc1.4D0028','avc1.640028']){
+    const c={codec, width:W, height:H, bitrate:3000000, framerate:fps, avc:{format:'avc'}};
+    try{ const s=await VideoEncoder.isConfigSupported(c); if(s && s.supported){ cfg=c; break; } }catch(e){}
+  }
+  if(!cfg) return null;
+  const samples=[]; let desc=null, failed=null;
+  const enc=new VideoEncoder({ error:e=>{ failed=e||new Error('encode'); },
+    output:(chunk, meta)=>{ if(meta && meta.decoderConfig && meta.decoderConfig.description && !desc){ const d=meta.decoderConfig.description; desc=new Uint8Array(d.buffer||d, d.byteOffset||0, d.byteLength).slice(); }
+      const data=new Uint8Array(chunk.byteLength); chunk.copyTo(data); samples.push({data, key:chunk.type==='key'}); } });
+  enc.configure(cfg);
+  const idle=()=>new Promise(r=>{ const ch=new MessageChannel(); ch.port1.onmessage=()=>r(); ch.port2.postMessage(0); });   // setTimeout в фоновой вкладке срабатывает раз в секунду
+  try{
+    for(let i=0;i<n && !failed;i++){
+      view.setTime(plan.clipT0+i/fps, false, false);
+      const f=new VideoFrame(cv, {timestamp:Math.round(i*1e6/fps), duration:Math.round(1e6/fps)});
+      enc.encode(f, {keyFrame:i%fps===0}); f.close();
+      if(i%5===0){ if(say) say(i/fps); await idle(); }
+      while(enc.encodeQueueSize>6 && !failed) await idle();
+    }
+    await enc.flush();
+  }catch(e){ failed=e; }
+  try{ enc.close(); }catch(e){}
+  if(failed || !desc || samples.length!==n) return null;
+  return mp4Build(samples, desc, W, H, fps);
+}
+/* Запасной способ: запись холста в реальном времени (MediaRecorder). Зависит от скорости устройства и от того, что вкладка на экране. */
+async function vidCaptureClip(view, cv, plan, say){
+  if(typeof MediaRecorder==='undefined' || !HTMLCanvasElement.prototype.captureStream) return {err:'nomp4'};
+  const type=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4'].find(t=>MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  if(!type) return {err:'nomp4'};
+  const at=t=>view.setTime(plan.clipT0+t, false, false);
+  let rec; const parts=[];
+  try{ rec=new MediaRecorder(cv.captureStream(30), {mimeType:type, videoBitsPerSecond:3000000}); }catch(e){ return {err:'nomp4'}; }
+  rec.ondataavailable=e=>{ if(e.data && e.data.size) parts.push(e.data); };
+  const stopped=new Promise(res=>{ rec.onstop=res; });
+  at(0); await new Promise(r=>requestAnimationFrame(r)); at(0);
+  rec.start();
+  const t0=performance.now(), wall=Date.now(); let slow=false, ticks=0;
+  await new Promise(res=>{ const tick=now=>{ const el=(now-t0)/1000;
+      if(Date.now()-wall > (plan.clipSec*3+15)*1000){ slow=true; res(); return; }
+      if(el>=plan.clipSec){ at(Math.max(0,plan.clipSec-0.001)); res(); return; }
+      at(el); ticks++; if(say) say(el); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); });
+  await sleep(180); try{ rec.stop(); }catch(e){} await Promise.race([stopped, sleep(4000)]);
+  const real=(performance.now()-t0)/1000;
+  if(slow || real > plan.clipSec*1.5+2) return {err:'slow'};
+  if(ticks/plan.clipSec < 25) return {err:'fps'};   // видеомодели нужен ролик не реже 24 кадров в секунду
+  return {blob:new Blob(parts,{type:'video/mp4'})};
+}
+/* Чистый ролик превиза для куска: те же камеры и секунды, что в утверждённом превизе, без болванок, подписей и карты.
+   Считается на скрытом холсте (720×1280 или 1280×720, MP4, 30 кадров в секунду) и сохраняется на сервере. */
+async function vidRecordClip(plan, sc, say){
+  const base=liveServer().replace(/\/$/,''); if(!base) return {err:'upload'};
+  const W=plan.aspect==='16:9'?1280:720, H=plan.aspect==='16:9'?720:1280;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  cv.style.cssText=`position:fixed;left:0;top:0;width:${W/8}px;height:${H/8}px;opacity:.01;pointer-events:none;z-index:-1`;
+  document.body.appendChild(cv);
+  let view; const drop=()=>{ try{ view&&view.r.dispose(); view&&view.r.forceContextLoss&&view.r.forceContextLoss(); }catch(e){} cv.remove(); };
+  try{ view=await pvzBuild(sc, cv, W/H); view.r.setPixelRatio(1); view.resize(W,H); }catch(e){ drop(); return {err:'3d'}; }
+  let blob=null;
+  try{ blob=await vidEncodeClip(view, cv, plan, W, H, say); }catch(e){ blob=null; }
+  if(!blob){ const r=await vidCaptureClip(view, cv, plan, say); if(r.err){ drop(); return r; } blob=r.blob; }
+  drop();
+  if(!blob.size || blob.size>15*1024*1024) return {err:'upload'};
+  try{
+    const b64=await new Promise((r,j)=>{ const fr=new FileReader(); fr.onload=()=>r(String(fr.result).split(',')[1]); fr.onerror=j; fr.readAsDataURL(blob); });
+    const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'video/mp4',data:b64})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok || !d.url) return {err:'upload'};
+    return {id:d.id, url:d.url, sec:plan.clipSec, size:blob.size};
+  }catch(e){ return {err:'upload'}; }
+}
+/* Готовим входы карточки: размеры первого кадра и ролик превиза куска (если такого ещё нет, записываем). quiet — без новой записи. */
+async function vidPrepare(id, plan, quiet){
+  await imgDims(plan.first);
+  plan.clip=null; plan.clipErr='';
+  const got=pvzScheme();
+  if(!got || !got.sc || !live.previzOk){ plan.clipErr='noprev'; return; }
+  if(!plan.shots.length){ plan.clipErr='shots'; return; }
+  if(plan.clipSec>30){ plan.clipErr='long'; return; }
+  const key=[got.a.id||got.a.t||'', plan.shots.join(','), plan.aspect].join('|');
+  const have=(live.videos||[]).find(v=>v.type==='previz' && v.key===key && v.url);
+  if(have){ plan.clip=have; return; }
+  if(quiet){ plan.clipErr='norec'; return; }
+  const row=document.createElement('div'); row.className='sys'; chat.appendChild(row); scroll();
+  const total=Math.round(plan.clipSec);
+  const say=el=>{ row.textContent=`🎥 Տեսագրում եմ պրևիզը առանց ֆիգուրների (տեսախցիկի շարժման նմուշ)… ${Math.min(total,Math.floor(el))} / ${total} վ`; };
+  say(0);
+  const res=await vidRecordClip(plan, got.sc, say);
+  if(id!==runId){ row.remove(); return; }
+  if(res.err){ row.remove(); plan.clipErr=res.err; return; }
+  row.textContent=`🎥 Պրևիզի մաքուր տեսագրությունը պատրաստ է · պլան ${plan.shots.join(', ')} · ${vidSec(res.sec)} վ`;
+  const item={id:res.id, type:'previz', key, piece:plan.piece, shots:plan.shots.slice(), url:res.url, sec:res.sec, t:Date.now()};
+  live.videos=(live.videos||[]).filter(v=>!(v.type==='previz' && v.key===key)); live.videos.push(item); plan.clip=item; liveSave();
+}
+/* Роль образца словами для видеомодели (сервер дописывает их в конец промпта). */
+function vidNote(a){
+  const s=String(a.subject||'').replace(/["«»@\n\r]/g,' ').trim();
+  if(a.kind==='sheet'||a.kind==='look') return `the character "${s}": keep exactly this face, hair, outfit and body proportions`;
+  if(a.kind==='face') return `the face of the character "${s}": keep exactly this face`;
+  if(a.kind==='location') return `the place "${s}": keep this place as it is`;
+  if(a.kind==='prop') return `the object "${s}": keep it exactly as it is`;
+  if(a.kind==='keyframe') return `another key frame of this same scene ("${s}"): how the hero, the place and the light look`;
+  return 'a reference picture';
+}
+/* Проверка перед запуском (как в «Анимации»): что в порядке, что настораживает, что мешает запуску. en — причина для гида. */
+function vidCheck(plan){
+  const m=vidModel(plan.model), info=vidInfo(), out=[], add=(lv,text,en)=>out.push({lv,text,en:en||''});
+  if(plan.first) add('ok','Առաջին կադրը հաստատված է։');
+  else add('bad','Առաջին կադր չկա։ Ավելացրեք հաստատված հենակետային կադր և նշեք որպես առաջին կադր։','the piece has no approved first key frame (video_json "first" must be the exact label of an approved keyframe)');
+  if(plan.first && plan.first.w && plan.first.h){ const want=plan.aspect==='16:9'?16/9:9/16, have=plan.first.w/plan.first.h;
+    if(Math.abs(have/want-1)>0.04) add('warn',`Առաջին կադրի ձևաչափը (${plan.first.w}×${plan.first.h}) չի համընկնում նախագծի ձևաչափին (${plan.aspect})։`);
+    else add('ok',`Ձևաչափը՝ ${plan.aspect}, ինչպես առաջին կադրում։`); }
+  if(plan.refs.some(a=>['sheet','look','face'].includes(a.kind))) add('ok','Հերոսի նմուշը կա։');
+  else add('warn','Նմուշներում հերոսի թերթ կամ տեսք չկա։ Եթե կտորում հերոս կա՝ ավելացրեք։');
+  if(plan.lost.length) add('warn','Չգտա հաստատվածների մեջ՝ '+esc(plan.lost.slice(0,5).map(humanize).join(', '))+'։');
+  if(plan.duration<m.min || plan.duration>m.max) add('bad',`${esc(m.name)}-ն ընդունում է ${m.min}–${m.max} վ, իսկ կտորը ${plan.duration} վ է։ Ընտրեք մյուս մոդելը կամ խնդրեք փոխել տևողությունը։`,`the length ${plan.duration} s is outside what ${m.name} accepts (${m.min}-${m.max} s)`);
+  else if(plan.duration>15) add('warn',`Կտորը ${plan.duration} վ է։ Մեթոդով մեկ կտորը մինչև 15 վ է (երկարը՝ միայն երկխոսության համար)։`);
+  else add('ok',`Տևողությունը՝ ${plan.duration} վ։`);
+  const clip=vidRef(plan,m);
+  if(clip){
+    add('ok',`Տեսախցիկի շարժումը՝ պրևիզի մաքուր տեսագրությունից (առանց ֆիգուրների, ${vidSec(clip.sec)} վ)։`);
+    if(Math.abs(clip.sec-plan.duration)>0.6) add('warn',`Պրևիզի տեսագրությունը ${vidSec(clip.sec)} վ է, իսկ տեսանյութը՝ ${plan.duration} վ։ Պետք է նույն տևողությունը լինեն։`);
+  } else if(plan.clip && !plan.useClip) add('warn','Պրևիզի տեսագրությունը հանված է․ տեսախցիկի շարժումը կլինի միայն պրոմպտից։');
+  else if(plan.clip) add('warn',`${esc(m.name)}-ն ընդունում է առնվազն ${m.refMin} վ տեսագրություն, իսկ այս կտորի պրևիզը ${vidSec(plan.clip.sec)} վ է․ կգնա առանց պրևիզի։`);
+  else add('warn','Պրևիզի մաքուր տեսագրություն չկա ('+(VID_ERR[plan.clipErr]||'չկա')+')․ տեսախցիկի շարժումը կլինի միայն պրոմպտից։');
+  if(/\b(9:16|16:9|720p|1080p|4k)\b/i.test(plan.job.prompt||'')) add('warn','Պրոմպտում գրված է ձևաչափ կամ որակ․ դրանք դրվում են կարգավորումներով, ոչ թե տեքստով։');
+  const cost=vidCost(plan,m), left=Math.max(0,info.dayLimit-info.day);
+  if(left<=0) add('bad','Այսօրվա տեսանյութերի սահմանը սպառված է։','the daily video limit of the app is used up for today');
+  if(cost/1000>info.maxUsd) add('bad',`Գինը (≈ ${vidUsd(cost)}) բարձր է մեկ գործարկման սահմանից ($${info.maxUsd})։ Ընտրեք 720p կամ մյուս մոդելը։`,'the price of this run is above the per-run limit of the app');
+  const fb=live.bal&&live.bal.images&&live.bal.images.fal_balance;
+  if(typeof fb==='number' && fb<cost/1000) add('warn',`fal.ai-ի հաշվին $${fb.toFixed(2)} է, իսկ գործարկումը ≈ ${vidUsd(cost)}։`);
+  return out;
+}
+function vidCell(a, role, opts){
+  ensureCodes(); const o=opts||{};
+  return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img src="${esc(a.url)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.2)this.parentNode.classList.add('wide')"><span>${role}</span>`
+    +(o.first?`<span class="ref-x" role="button" onclick="event.preventDefault();event.stopPropagation();vidEdit('first',${a.code})">🎞 դարձնել առաջին կադր</span>`:'')
+    +`<span class="ref-x" role="button" onclick="event.preventDefault();event.stopPropagation();vidEdit('del',${a.code})">✕ հանել</span></a>`;
+}
+function vidBlock(plan){
+  const m=vidModel(plan.model), info=vidInfo(), checks=vidCheck(plan), bad=checks.some(c=>c.lv==='bad'), warn=checks.some(c=>c.lv==='warn');
+  const cells=[];
+  if(plan.first) cells.push(vidCell(plan.first,'🎞 առաջին կադրը'));
+  plan.refs.forEach(a=>{ const r=refRole(a,{kind:'video'}); cells.push(vidCell(a, r[0]+' '+esc(r[1]), {first:a.kind==='keyframe'})); });
+  if(plan.clip) cells.push(`<a class="vid-clip${plan.useClip?'':' off'}"><video src="${esc(plan.clip.url)}" muted loop playsinline controls preload="metadata"></video><span>🎥 տեսախցիկի շարժումը · պրևիզ առանց ֆիգուրների · ${vidSec(plan.clip.sec)} վ</span><span class="ref-x" role="button" onclick="vidEdit('clip')">${plan.useClip?'✕ հանել':'↩ վերադարձնել'}</span></a>`);
+  const canRec=!plan.clip && ['norec','upload','slow','3d','fps'].includes(plan.clipErr);
+  const prices=info.models.map(x=>`<li><b>${esc(x.name)}</b> · 720p ≈ ${vidUsd(vidCost(plan,x,'720p'))} · 1080p ≈ ${vidUsd(vidCost(plan,x,'1080p'))}${x.recommended?' · ⭐ ավելի էժան':''}</li>`).join('');
+  return `<div class="rec base-refs"><b>📌 Մուտքային տվյալներ՝ ինչից եմ ստեղծելու</b><div class="base-grid">${cells.join('')||'<div class="cap">Նմուշներ չկան։</div>'}</div>
+      <span class="ref-add" role="button" onclick="vidEdit('pick')">➕ Ավելացնել նմուշ</span>${canRec?` <span class="ref-add" role="button" onclick="vidEdit('rec')">🎥 Տեսագրել պրևիզը</span>`:''}<div class="ref-pick" hidden></div></div>
+    <details class="cap" style="margin:6px 0"><summary>📝 Պրոմպտ</summary><div style="white-space:pre-wrap;font-size:12.5px;margin-top:6px">${esc(plan.job.prompt||'')}</div><div class="cap" style="margin-top:6px">Պրոմպտի վերջում հավելվածն ինքն է ավելացնում, թե որ նկարն ինչի համար է, և որ տեսախցիկի շարժումը վերցվի պրևիզից։</div></details>
+    <div class="fmt-row"><span class="cap">Մոդել՝</span>${info.models.map(x=>`<span class="fmt-b${x.id===m.id?' on':''}" role="button" onclick="vidEdit('model','${x.id}')">${esc(x.name)}</span>`).join('')}</div>
+    <div class="fmt-row"><span class="cap">Որակ՝</span>${['720p','1080p'].map(x=>`<span class="fmt-b${x===plan.res?' on':''}" role="button" onclick="vidEdit('res','${x}')">${x}</span>`).join('')}</div>
+    <p class="cap">Ձևաչափ ${esc(plan.aspect)} · տևողություն ${plan.duration} վ${plan.shots.length?' · պրևիզի պլան '+esc(plan.shots.join(', ')):''}</p>
+    <ul class="cap vid-live" style="margin:4px 0 8px;padding-left:18px">${prices}</ul>
+    <div class="vid-check"><b>🔎 Ստուգում գործարկելուց առաջ</b>${checks.map(c=>`<div>${c.lv==='ok'?'✅':c.lv==='warn'?'⚠️':'⛔'} ${c.text}</div>`).join('')}${bad?'<div><b>⛔ Այսպես գործարկել չի կարելի։</b></div>':warn?'':'<div><b>✅ Ամեն ինչ կարգին է։</b></div>'}</div>
+    <button type="button" class="vid-go"${bad?' disabled':''} onclick="vidGo()">${esc(vidGoLabel(plan))}</button>
+    <div class="cap vid-live">Գինը մոտավոր է՝ fal.ai-ի սակագնով։ Այսօր մնացել է ${Math.max(0,info.dayLimit-info.day)} / ${info.dayLimit} տեսանյութ։ Կոճակը սեղմելով՝ հաստատում եք այս մեկ գործարկումը։</div>`;
+}
+function videoCard(plan){
+  return `<div class="body"><span class="tag">🎬 Ինչ եմ գեներացնելու</span>
+    <p><b>Տեսանյութ · կտոր ${esc(plan.piece)}</b></p>
+    <div class="vid-edit">${vidBlock(plan)}</div></div>`;
+}
+/* Правки в карточке видео до запуска: убрать или добавить образец, сменить первый кадр, модель, разрешение, ролик превиза. */
+function vidEdit(act, arg){
+  const cur=live.turns[live.turns.length-1], plan=curVPlan;
+  const wraps=chat.querySelectorAll('.vid-edit'), wrap=wraps[wraps.length-1];
+  if(!plan || !cur || cur.video_done || cur.v_task || !wrap || plan.turn!==cur || plan.busy) return;
+  const redraw=()=>{ cur.v_edit={first:plan.first?plan.first.url:'', refs:plan.refs.map(x=>x.url), model:plan.model, res:plan.res, useClip:plan.useClip};
+    wrap.innerHTML=vidBlock(plan); liveSave(); };
+  if(act==='pick'){
+    const box=wrap.querySelector('.ref-pick'); if(!box) return;
+    if(!box.hidden){ box.hidden=true; return; }
+    ensureCodes(); const used=new Set(plan.refs.map(a=>a.url)); if(plan.first) used.add(plan.first.url);
+    const cand=(live.assets||[]).filter(a=>a.url && a.code && a.kind!=='track' && a.kind!=='scheme' && !/^data:/.test(a.url) && !/^Նշումներ /.test(a.subject) && !(a.kind==='photo'&&a.previz) && (a.kind==='photo'||a.approved) && !used.has(a.url) && (used.add(a.url),true));
+    const cell=a=>`<a href="#" onclick="event.preventDefault();vidEdit('add',${a.code})"><img src="${esc(a.url)}" alt="" loading="lazy"><span>${esc(a.kind==='photo' ? (/^Լուսանկար \d+$/.test(a.subject)?'Լուսանկար':a.subject) : (KIND_HY[a.kind]||a.kind)+' · '+a.subject)}</span></a>`;
+    const HERO=['face','look','sheet'];
+    const secs=[['Կադրեր',a=>a.kind==='keyframe'],['Կերպարներ',a=>HERO.includes(a.kind)],['Լոկացիաներ',a=>a.kind==='location'],['Առարկաներ',a=>a.kind==='prop'],['Ձեր լուսանկարները',a=>a.kind==='photo']]
+      .map(([t,f])=>[t,cand.filter(f)]).filter(x=>x[1].length);
+    box.innerHTML = secs.length ? '<div class="cap">Ընտրեք բաժինը, հետո՝ նմուշը՝</div>'+secs.map(([t,l])=>`<details class="ref-sec" name="vrefsec"${secs.length===1?' open':''}><summary>${t} <small>· ${l.length}</small></summary><div class="base-grid">${l.map(cell).join('')}</div></details>`).join('')
+      : '<div class="cap">Ուրիշ նկար չկա։</div>';
+    box.hidden=false; scroll(); return;
+  }
+  if(act==='rec'){ plan.busy=true; vidPrepare(runId, plan).then(()=>{ plan.busy=false; redraw(); }, ()=>{ plan.busy=false; }); return; }
+  if(act==='clip'){ if(!plan.clip) return; plan.useClip=!plan.useClip; return redraw(); }
+  if(act==='model'){ plan.model=vidModel(arg).id; return redraw(); }
+  if(act==='res'){ if(arg!=='720p' && arg!=='1080p') return; plan.res=arg; return redraw(); }
+  const a=byCode(arg); if(!a) return;
+  if(act==='del'){ if(plan.first===a) plan.first=null; else { const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); } return redraw(); }
+  if(act==='add'){ if(plan.refs.some(x=>x.url===a.url) || (plan.first&&plan.first.url===a.url)) return;
+    if(!plan.first && a.kind==='keyframe'){ plan.first=a; imgDims(a).then(redraw); return; }
+    if(plan.refs.length>=8) return; plan.refs.push(a); return redraw(); }
+  if(act==='first'){ const i=plan.refs.indexOf(a); if(i<0) return; plan.refs.splice(i,1); if(plan.first) plan.refs.unshift(plan.first); plan.first=a; imgDims(a).then(redraw); return; }
+}
+/* Кнопка «Գեներացնել» в карточке: это и есть «да» пользователя на один запуск с показанной ценой. */
+function vidGo(){
+  const cur=live.turns[live.turns.length-1], plan=curVPlan;
+  if(!plan || !cur || plan.turn!==cur || cur.video_done || cur.v_task || plan.busy || !ownHandler) return;
+  if(vidCheck(plan).some(c=>c.lv==='bad')) return;
+  plan.go=true; ownHandler(vidGoLabel(plan));
+}
+/* Запуск и ожидание. task — уже запущенная генерация (страницу обновили, пока шло): ждём её, повторно не платим. */
+async function makeVideo(id, plan, task){
+  const base=liveServer().replace(/\/$/,''); const H={'content-type':'application/json','x-viz-code':liveCode()};
+  const cur=plan.turn, m=vidModel(plan.model), clip=vidRef(plan,m);
+  chat.querySelectorAll('.vid-wait-row').forEach(e=>e.remove());
+  const row=document.createElement('div'); row.className='row vid-wait-row';
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎬 Ստեղծում եմ տեսանյութը… · կտոր ${esc(plan.piece)} · ${esc(task?task.model:m.name)} · ${esc(task?task.res:plan.res)}</span><div class="ph">⏳</div><div class="cap vid-wait">Սպասում եմ արդյունքին…</div><div class="cap">Եթե էջը փակեք կամ թարմացնեք, վերադառնալիս կշարունակեմ սպասել նույն տեսանյութին՝ առանց նոր վճարի։</div></div></div>`;
+  chat.appendChild(row); scroll();
+  const fail=(msg)=>{ row.remove(); sys('🎬 '+msg); return null; };
+  if(!task){
+    let d; const credits=vidCost(plan,m);
+    try{ const r=await fetch(base+'/video',{method:'POST',headers:H,body:JSON.stringify({model:m.id, resolution:plan.res, duration:plan.duration, aspect:plan.aspect, prompt:plan.job.prompt,
+        first:plan.first?plan.first.url:'', refs:plan.refs.map(a=>({url:a.url, note:vidNote(a)})), video:clip?clip.url:'', video_sec:clip?clip.sec:0, credits})}); d=await r.json().catch(()=>({}));
+      if(d.video && live.bal && live.bal.images) live.bal.images.video={...(live.bal.images.video||{}), ...d.video};
+      if(!r.ok || d.error){
+        if(d.error==='limit_day') return fail('Այսօրվա տեսանյութերի սահմանը սպառված է');
+        if(d.error==='too_expensive') return fail('Գինը բարձր է մեկ գործարկման սահմանից');
+        if(d.error==='price_changed') return fail('Գինը փոխվել է։ Նայեք նոր գինը քարտում և սեղմեք նորից։ Ոչինչ չի գործարկվել։');
+        return fail('Չգործարկվեց, գումար չի ծախսվել · '+(d.error||r.status)+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
+      }
+    }catch(e){ return fail('Կապի խնդիր · '+e.message); }
+    task={id:d.task_id, model:d.model_name||m.name, res:plan.res, sec:plan.duration, credits:d.credits, t:Date.now()};
+    cur.v_task=task; liveSave(); fetchBalance();
+  }
+  const waitEl=row.querySelector('.vid-wait');
+  while(Date.now()-task.t < 60*60000){
+    await sleep(6000); guard(id);
+    if(waitEl) waitEl.textContent=`Սպասում եմ արդյունքին… անցել է ${Math.floor((Date.now()-task.t)/60000)} ր ${Math.floor((Date.now()-task.t)/1000)%60} վ`;
+    let st; try{ const r=await fetch(base+'/image/'+task.id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
+    if(st.status==='COMPLETED' && st.urls && st.urls.length){
+      const u=st.urls[0];
+      const item={id:task.id, type:'video', piece:plan.piece, url:u, sec:task.sec, model:task.model, res:task.res, credits:task.credits, approved:false, t:Date.now(), temporary:!!st.temporary,
+        refs:(plan.first?[plan.first.url]:[]).concat(plan.refs.map(a=>a.url)), clip:clip?clip.url:'', prompt:String(plan.job.prompt||'').slice(0,2500)};
+      live.videos=live.videos||[]; live.videos.push(item); cur.v_task=null;
+      row.classList.remove('vid-wait-row');
+      row.querySelector('.card').innerHTML=`<video src="${esc(u)}" controls playsinline preload="metadata" class="vid-out"></video><div class="body"><span class="tag">🎬 Տեսանյութ · կտոր ${esc(item.piece)} · ${esc(item.model)} · ${esc(item.res)} · ${item.sec} վ · <a href="${esc(u)}" target="_blank" rel="noopener">բացել / ներբեռնել</a>${st.temporary?' · հղումը ժամանակավոր է, ներբեռնեք հիմա':''}</span><div class="cap">Դիտեք և որոշեք</div></div>`;
+      scroll(); updateModeBadge(); liveSave();
+      return item;
+    }
+    if(st.error==='unknown_task' || st.status==='FAILED'){
+      cur.v_task=null; liveSave();
+      const det=String(st.detail||'');
+      if(/content|policy|safety|nsfw|moderat|flagged/i.test(det)) return fail(`Տեսանյութը չստացվեց․ ${task.model}-ը մերժեց անվտանգության կանոնների պատճառով։`+(det?` (${det.slice(0,200)})`:''));
+      return fail('Տեսանյութը չստացվեց'+(det?' · '+det.slice(0,300):''));
+    }
+  }
+  cur.v_task=null; liveSave();
+  return fail('Շատ երկար է տևում․ արդյունքը չեկավ մեկ ժամում');
+}
+async function videoLoop(id, plan, task){
+  for(;;){
+    const item = await makeVideo(id, plan, task); task=null;
+    if(!item) return null;
+    const m=vidModel(plan.model);
+    const again=`🔄 Նորից · ${m.name} · ${plan.res} · ${plan.duration} վ · ≈ ${vidUsd(vidCost(plan,m))}`;
+    const r2 = await prompt(id,{options:[{label:APPROVE_LABEL,primary:true},{label:again}], own:true, free:true, back:false, placeholder:'Ինչ փոխել տեսանյութում…'});
+    if(r2.label===APPROVE_LABEL){
+      live.videos.forEach(v=>{ if(v.type==='video' && v.piece===item.piece) v.approved=false; });
+      item.approved=true; liveSave();
+      sys(`✅ Հաստատված է՝ տեսանյութ · կտոր ${item.piece}`);
+      return `(Օգտատերը հաստատեց տեսանյութը՝ video:${item.piece}, ${item.sec} վ, ${item.model} ${item.res}։)`;
+    }
+    if(r2.label===again) continue;   // новый запуск с теми же входами: цена была на кнопке
+    return `(Տեսանյութը՝ video:${item.piece}, ${item.sec} վ, պատրաստ է, բայց չի հաստատվել։ Կոճակ սեղմելու փոխարեն օգտատերը գրեց՝) ${r2.label}`;
+  }
+}
+/* Что гиду нужно знать о видео: какие куски готовы и утверждены, и почему приложение не может запустить последний. */
+function videoHint(){
+  const out=[], by=new Map();
+  for(const v of (live.videos||[])){ if(v.type!=='video') continue; const p=by.get(v.piece)||{n:0,ok:null}; p.n++; if(v.approved) p.ok=v; by.set(v.piece,p); }
+  if(by.size) out.push('Video pieces made in the app: '+[...by].map(([k,p])=>'video:'+k+(p.ok?' approved ('+p.ok.sec+' s)':' made '+p.n+' time(s), not approved yet')).join('; ')+'.');
+  const t=(live.turns||[])[(live.turns||[]).length-1];
+  if(t && t.vblocked) out.push('The app could NOT start the video from your last reply (piece '+((t.video_job&&t.video_job.piece)||'')+'): '+t.vblocked+'. Do not send the same video_json again unchanged: first do the step that is missing and tell the user in one sentence what it is.');
+  return out.join(' ');
+}
 function balLine(){
   const b=live.bal; if(!b) return '';
   const o=b.official;
@@ -2192,7 +2599,8 @@ function imgLine(im){
   else if(typeof im.budget_usd==='number') money=` · 💳 fal-ի հաշվին մնացել <b>$${Math.max(0,im.budget_usd-(im.spent_usd||0)).toFixed(2)}</b> / $${im.budget_usd.toFixed(0)}`;
   return `<br>🎨 Նկարներ՝ <b>այսօր մնացել ${left}</b> / ${im.dayLimit} · ընդամենը մնացել ${leftAll} / ${im.totalLimit}`
     +(im.spent_usd!=null?` · ծախսված ≈ $${(im.spent_usd||0).toFixed(2)}`:'')+money
-    +(im.music&&im.music.enabled?`<br>🎵 Երգեր՝ այսօր մնացել ${Math.max(0,im.music.dayLimit-im.music.day)} / ${im.music.dayLimit}`:'')+'<br>';
+    +(im.music&&im.music.enabled?`<br>🎵 Երգեր՝ այսօր մնացել ${Math.max(0,im.music.dayLimit-im.music.day)} / ${im.music.dayLimit}`:'')
+    +(im.video&&im.video.enabled?`<br>🎬 Տեսանյութեր՝ այսօր մնացել ${Math.max(0,im.video.dayLimit-im.video.day)} / ${im.video.dayLimit}`:'')+'<br>';
 }
 /* Строка с балансом прячется за плашкой: коротко — остатки, по нажатию — всё подробно. */
 function hintOpen(){ try{ return localStorage.getItem('viz_hint_open')==='1'; }catch(e){ return false; } }

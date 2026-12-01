@@ -10,7 +10,9 @@
   "ai": { "binding": "AI" },
   // Лимиты картинок на время тестов (Арам, 28.11): 100 в день, 1000 всего.
   // IMAGE_BUDGET_USD — сколько положено на fal; IMAGE_SPENT_SYNC — реальный расход из кабинета fal на момент сверки.
-  "vars": { "IMAGE_DAILY_LIMIT": "100", "IMAGE_TOTAL_LIMIT": "1000", "IMAGE_BUDGET_USD": "20", "IMAGE_SPENT_SYNC": "0.97@2026-11-28" },
+  // Видео (02.12): VIDEO_DAILY_LIMIT — сколько видео в сутки на всех; VIDEO_MAX_USD — потолок цены одного запуска в долларах.
+  // Значения стартовые, Арам их ещё не утверждал.
+  "vars": { "IMAGE_DAILY_LIMIT": "100", "IMAGE_TOTAL_LIMIT": "1000", "IMAGE_BUDGET_USD": "20", "IMAGE_SPENT_SYNC": "0.97@2026-11-28", "VIDEO_DAILY_LIMIT": "5", "VIDEO_MAX_USD": "10" },
   "kv_namespaces": [
     // id подставляет GitHub Action по имени неймспейса viz-spend
     { "binding": "SPEND", "id": "__SPEND_KV_ID__" }

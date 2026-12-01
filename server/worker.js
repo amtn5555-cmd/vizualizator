@@ -15,6 +15,7 @@
 //   MAGNIFIC_API_KEY   — секрет, запасной поставщик картинок и GPT (по желанию; без обоих ключей кнопки «Նկարել» нет)
 //   IMAGE_DAILY_LIMIT  — текст, сколько картинок в сутки на всех, по умолчанию 20
 //   IMAGE_TOTAL_LIMIT  — текст, сколько картинок всего, по умолчанию 100 (защита от перерасхода)
+//   VIDEO_DAILY_LIMIT  — текст, сколько видео в сутки на всех, по умолчанию 5; VIDEO_MAX_USD — потолок цены одного видео, по умолчанию 10
 //   Модели картинок (на выбор пользователя, рекомендуется Seedream 5.5). Адреса можно переопределить:
 //   SEEDREAM_ENDPOINT / SEEDREAM_EDIT_ENDPOINT — по умолчанию /v1/ai/text-to-image/seedream-v5-5 и …-edit
 //   NANO_ENDPOINT      — по умолчанию /v1/ai/text-to-image/nano-banana-2-1 (образцы в том же адресе)
@@ -25,7 +26,7 @@
 
 const SCHEMA = {
   type:'object', additionalProperties:false,
-  required:['message','options','stage','story_status','story_text','input_hint','needs_author','off_topic','image_job','music_job','approve_image','scheme_json','previz_approved','notes','project_title','project_format'],
+  required:['message','options','stage','story_status','story_text','input_hint','needs_author','off_topic','image_job','music_job','approve_image','scheme_json','video_json','previz_approved','notes','project_title','project_format'],
   properties:{
     message:{type:'string', description:'Reply to the user in everyday Armenian. As SHORT as possible: usually 1-2 short sentences, about 25 words at most (a few words of reaction + ONE short concrete question). Longer only when the user asked something that needs an explanation; long texts (story, script) go to story_text, not here. Never two questions at once. **bold** allowed. No lists of options here.'},
     options:{type:'array', items:{type:'string'}, description:'0-4 short answer buttons in Armenian, all answering the ONE question of this reply. Never include "own answer", "back" or example-approval buttons; the app adds own-answer and back itself.'},
@@ -52,6 +53,7 @@ const SCHEMA = {
       duration:{type:'integer', description:'Wanted length in seconds (10-300), usually the planned clip length.'} }},
     approve_image:{type:'string', description:'Set ONLY when the user said in words that they take / like / approve a picture that was already drawn (listed in "Drawn, not approved yet"): its exact label from that list, e.g. "face:Աղջիկ#3" (the newest one of that subject if the user said "the last one" or did not say which). OR, when the user wants THEIR OWN attached picture to be the reference itself, exactly "photo:<photo name> as <kind>:<subject>", e.g. "photo:Լուսանկար 14 as location:Հին փողոց" (see THE USER\'S OWN PICTURE). Otherwise empty string.'},
     scheme_json:{type:'string', description:'Stage 6 step 1 only, when you present a new or corrected top-down mise-en-scene scheme in THIS reply: a JSON object as text (the app draws it and builds the 3D previz from it); otherwise empty string. Format: {"scene":"short Armenian scene name, same every time","width_m":4.5,"depth_m":5,"objects":[{"label":"Սեղան","x":2.6,"y":2.6,"w":2.2,"d":0.9,"h":0.75}],"points":[{"hero":"Անի","mark":"Ա","x":3.9,"y":0.8,"face":300,"h":1.75}],"cameras":[{"n":"1","x":2,"y":0.2,"z":1.5,"dir":20,"fov":70,"to_x":2.2,"to_y":0.7}],"shots":[{"n":"1","sec":4,"marks":"Ա-Բ","text":"Ընդհանուր պլան, դանդաղ մոտեցում․ Անին մտնում է"}]}. Metres; origin = bottom-left corner of the area, x to the right, y up = away from the main camera side. Angles in degrees clockwise from up (0 = up/away, 90 = right, 180 = down, 270 = left). objects: walls, doors, furniture and objects that hold the space, x/y = centre, w along x, d along y, h = real height (wall 2.7, door 2.1, table 0.75, plate 0.02). points: hero positions in time order (marks Ա, Բ, Գ…), face = where the head looks, h = the hero real size (adult height 1.75, cat 0.3, a fly body length 0.01), optional z = height above the floor or the surface it stands on (a flying insect or bird). A hero standing on a table or a plate is placed on top of that object automatically. For a small hero (insect, toy) keep the whole area small (e.g. a table top 1.2 x 0.8) and put cameras close (macro distances, a few cm to tens of cm). cameras: one per camera position numbered in edit order; n may be "2,4" when one position films two shots; z = lens height; dir = where the lens looks; fov = horizontal view angle (wide 70-80, normal 45-55, tight 25-35); to_x/to_y = end of a camera move (equal to x/y when static). shots: n, seconds, marks = points the hero passes in this shot ("Ա-Բ" or "Բ"), text = Armenian shot size + angle + move + action.'},
+    video_json:{type:'string', description:'Stage 7 only, when you offer to generate ONE video piece in THIS reply: a JSON object as text (the app shows the generation card from it); otherwise empty string. Format: {"piece":"Ա","shots":"1-2","sec":8,"first":"keyframe:Անին մտնում է","uses":["sheet:Անի","location:Խոհանոց"],"prompt":"One single continuous shot with no cuts. ..."}. piece = short name of the video piece, same spelling every time; shots = the previz shot numbers this piece covers, exactly as numbered in the approved scheme ("3" or "1-2" or "1,2,4"); sec = whole seconds, 3-30 = the sum of those shots; first = the exact label of the APPROVED key frame that is the first frame of the piece; uses = the other approved references by their exact labels (kind:subject), at most 8: the hero sheet or look and face, the place plate, objects, the close key frame; prompt = the English video prompt, see stage 7.'},
     previz_approved:{type:'boolean', description:'true ONLY in the reply where the user said in words that the Blender previz (stage 6 step 2) is approved. Otherwise false.'},
     notes:{type:'object', additionalProperties:false, required:['stage','title','text'], description:'Project record for the stage where something was just decided or approved; stage 0 = nothing new.', properties:{
       stage:{type:'number', description:'Same numbers as stage (3.5 = props).'}, title:{type:'string'}, text:{type:'string', description:'The COMPLETE current record of that stage, short lines, in Armenian.'} }},
@@ -143,10 +145,12 @@ Stage 6 Պրևիզ (this is the storyboard). Always THREE steps in THIS order; e
 - Never offer key frames before step 6.3, never jump from voices or from the scheme straight to key frames. If the user asks for key frames early, explain in one sentence that the scheme and the previz come first because they fix where the camera and the hero are.
 
 Stage 7 Անիմացիա (video):
-- Video pieces as planned in the brief, in the chosen format, 720p is enough.
-- The app CANNOT generate video yet: it has no video generation card, no «Գեներացնել» button and no video price or model. So NEVER say that a generation is ready or prepared, never tell the user to press a generate button, never offer a button like «Այո, գեներացնենք» or «Այո, սկսենք» for video, and never promise that the app will show a price or a model for video. The first time you reach this stage say once, in one simple sentence, that making the video inside the app is not ready yet, so for now the video is made in the user's own video tool and you give everything needed for it. Then for each video piece, one piece per reply, give a ready package: 1) the approved key frames of this piece named by their numbers (which one is the first frame, which one is the close frame) and the other approved references the piece needs; 2) the camera move: tell the user to open the previz with «▶️ Բացել պրևիզը», switch to the clean version without figures, download the video and give it to the video tool as the camera movement reference, if that tool accepts a video reference; 3) the prompt in English as a separate paragraph that is easy to copy; 4) the length in seconds, the format and 720p. After the package ask the user to write when the piece is made or to attach it; then go to the next piece. If the user asks why nothing starts, or presses or writes «generate», explain this same reason in one or two sentences and give the package of the current piece again only if they ask for it. Never repeat the same reply unchanged.
-- Heroes say their lines aloud in the generation so the lips match; the generator's sound is later replaced by the recorded voices. Video is never generated with music.
-- The prompt is simple and complete: the action of each shot in plain words, emotions as in the brief, natural acting.
+- Video pieces as planned in the brief, in the chosen format. THE APP GENERATES THE VIDEO ITSELF. For each video piece, one piece per reply and in edit order, fill "video_json" (see its description). From it the app shows the user a card with every input of this piece: the first frame, the other references with their roles (the user can remove or add any), the clean previz clip of these shots without figures as the camera movement reference (the app records it itself from the approved previz), your prompt, the choice of the model (Kling 4.0 or Seedance 2.5) and of the resolution (720p or 1080p), the length, a check list of what is fine and what is missing, and the exact price on the «Գեներացնել» button. Nothing is generated before the user presses that button; every retry is a new press with its price.
+- In the reply that carries video_json say in one or two short sentences which piece this is and ask the user to look at the inputs in the card and press «Գեներացնել» when everything is right. Never name a price, a model or a resolution yourself (the card shows them), never offer your own buttons like «Այո, գեներացնենք» (leave "options" empty in that reply), and never tell the user to make the video in another tool.
+- video_json needs the approved key frame that is the FIRST frame of this piece ("first"), the hero's sheet (or look and face), the place plate and the other approved pictures the piece needs ("uses"), the previz shot numbers the piece covers ("shots") and the length in seconds. If the first key frame of the piece is not approved yet, do not send video_json: finish step 6.3 for this piece first.
+- The prompt: English, simple and complete: the action of each shot in plain words in time order, emotions as in the brief, natural acting; what each hero says aloud, word for word, in the language of the film (so the lips match; the generator's sound is later replaced by the recorded voices); never music. When the piece is one shot, begin with «One single continuous shot with no cuts.» The background keeps a natural optical defocus that is honest for the camera distance (less on a wide shot, more on a close one). Do NOT write the format, the resolution or the length into the prompt (the app sets them technically), and do not mention the previz or the reference pictures in it: the app adds the roles of the inputs to the prompt itself, and the previz clip holds the camera movement.
+- When the app reports that the user approved the video of a piece (the app state lists it as "video:<piece> approved"), go on to the next piece with a new video_json. If the user asks to change something in a made video, send a corrected video_json for the same piece (the same "piece" name) and say in one line what you changed. If the app state says the app could NOT start the video, never repeat the same video_json unchanged: first do the step that is missing and tell the user in one sentence what it is.
+- When every piece of the scene is approved, go on to stage 8.
 
 Stage 8 Մոնտաժ և ձայն (edit and sound):
 - The user assembles the video. Sound effects are made after the video, each as a separate file, then placed on one track by the edit timing; transitions (flash, flashback) get their own sound; music is a separate file chosen by the mood of the scene and comes last (except in a music video, where the track comes first, see MUSIC VIDEO). Voice, effects and music stay on separate tracks.
@@ -322,10 +326,11 @@ async function handle(request, env) {
     if (new URL(request.url).pathname === '/upload') {
       if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);
       const ct = String(body.ct || '');
-      if (!/^(image\/(jpeg|png|webp)|audio\/(mpeg|mp3|mp4|x-m4a|aac|wav|x-wav|ogg|webm))$/.test(ct) || typeof body.data !== 'string') return json({ error: 'bad_upload' }, 400, headers);
+      // video/mp4 и video/quicktime — чистый ролик превиза (образец движения камеры для видеомодели)
+      if (!/^(image\/(jpeg|png|webp)|audio\/(mpeg|mp3|mp4|x-m4a|aac|wav|x-wav|ogg|webm)|video\/(mp4|quicktime))$/.test(ct) || typeof body.data !== 'string') return json({ error: 'bad_upload' }, 400, headers);
       let bin;
       try { bin = Uint8Array.from(atob(body.data), c => c.charCodeAt(0)); } catch { return json({ error: 'bad_upload' }, 400, headers); }
-      if (bin.length > 6 * 1024 * 1024) return json({ error: 'too_big' }, 413, headers);
+      if (bin.length > (ct.startsWith('video/') ? 16 : 6) * 1024 * 1024) return json({ error: 'too_big' }, 413, headers);
       const id = 'u' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
       await env.SPEND.put('file_' + id, bin.buffer, { metadata: { ct } });
       const desc = ct.startsWith('image/') && body.nodesc !== true ? await describeImage(env, body.data, ct) : '';
@@ -351,6 +356,7 @@ async function handle(request, env) {
     }
     if (new URL(request.url).pathname === '/image') return imageStart(env, body, headers, new URL(request.url).origin);
     if (new URL(request.url).pathname === '/music') return musicStart(env, body, headers);
+    if (new URL(request.url).pathname === '/video') return videoStart(env, body, headers, new URL(request.url).origin);
 
     // Голос → текст (Whisper на Cloudflare, сам определяет язык). Нужна привязка Workers AI с именем AI.
     if (new URL(request.url).pathname === '/transcribe') {
@@ -420,7 +426,7 @@ async function handle(request, env) {
     try {
       const pa = clean.length > 1 ? clean[clean.length - 2] : null;
       const pj = pa && pa.role === 'assistant' ? JSON.parse((Array.isArray(pa.content) ? pa.content : []).map(b => b.text || '').join('')) : null;
-      prevJob = !!(pj && ((pj.image_job && pj.image_job.kind && pj.image_job.kind !== 'none') || (pj.music_job && pj.music_job.kind && pj.music_job.kind !== 'none') || pj.scheme_json));
+      prevJob = !!(pj && ((pj.image_job && pj.image_job.kind && pj.image_job.kind !== 'none') || (pj.music_job && pj.music_job.kind && pj.music_job.kind !== 'none') || pj.scheme_json || pj.video_json));
     } catch {}
     const NEG = /(^|[\s(«"՝])(չէ|ոչ|չեմ ուզում|չհասկաց\S*|սխալ|այդպես չէ|էդպես չէ|ասացի|ասում եմ|нет|не то|не так|не понял\S*|no|not that|wrong)(?=$|[\s,.!?։՝»")])/i;
     const REFW = /reference|ռեֆերենս|ռեֆերանս|նմուշ|լուսանկար|ֆոտո|photo|референс|фото|№|կոդ\s*\d/i;   // просьбы про образцы и фото быстрая модель путает
@@ -454,6 +460,8 @@ async function handle(request, env) {
       try { const parsed = JSON.parse(tb.text);
         // Мизансцена приходит строкой (так грамматика ответа остаётся маленькой) — разбираем её здесь для приложения.
         if (parsed.scheme_json) { try { const sc = JSON.parse(parsed.scheme_json); if (sc && typeof sc === 'object') parsed.scheme = { show: true, ...sc }; } catch {} }
+        // Задание на видео тоже приходит строкой: приложение строит по нему карточку генерации.
+        if (parsed.video_json) { try { const v = JSON.parse(parsed.video_json); if (v && typeof v === 'object' && typeof v.prompt === 'string' && v.prompt.trim()) parsed.video_job = { ...v, kind: 'piece' }; } catch {} }
         return { data, parsed }; } catch { return { err: { error: 'parse', stop: data.stop_reason } }; }
     }
 
@@ -563,6 +571,7 @@ async function falStatus(env, t) {
   if (!rr.ok || !res) return { status: 'FAILED', detail: res ? JSON.stringify(res.detail || res).slice(0, 300) : '' };
   let urls = (res.images || []).map(x => x && x.url).filter(Boolean);
   if (!urls.length && res.audio && res.audio.url) urls = [res.audio.url];   // музыка
+  if (!urls.length && res.video && res.video.url) urls = [res.video.url];   // видео
   return urls.length ? { status: 'COMPLETED', urls, duration: res.duration || null } : { status: 'FAILED', detail: 'no result' };
 }
 // Недоступные модели помечаются в KV (model_off_<id>) после ответа 404 или проверки /models?check=1.
@@ -625,6 +634,7 @@ async function imageCounts(env) {
     budget_usd: env.IMAGE_BUDGET_USD ? parseFloat(env.IMAGE_BUDGET_USD) : null, fal_balance: await falBalance(env),
     music: { enabled: !!env.FAL_KEY, day: musicDay, dayLimit: parseInt(env.MUSIC_DAILY_LIMIT || '20', 10),
       models: Object.entries(MUSIC_MODELS).map(([id, m]) => ({ id, name: m.name, credits: m.credits || null, perSec: m.perSec || null, recommended: !!m.recommended })) },
+    video: await videoCounts(env),
     dayLimit: parseInt(env.IMAGE_DAILY_LIMIT || '20', 10), totalLimit: parseInt(env.IMAGE_TOTAL_LIMIT || '100', 10),
     models: await modelList(env) };
 }
@@ -723,7 +733,7 @@ async function saveImage(env, id, gen, headers, origin, duration) {
   if (img.ok) {
     const buf = await img.arrayBuffer();
     let ct = img.headers.get('content-type') || '';
-    if (!/^(image|audio)\//.test(ct)) ct = /\.wav(\?|$)/i.test(gen[0]) ? 'audio/wav' : /\.mp3(\?|$)/i.test(gen[0]) ? 'audio/mpeg' : 'image/png';
+    if (!/^(image|audio|video)\//.test(ct)) ct = /\.wav(\?|$)/i.test(gen[0]) ? 'audio/wav' : /\.mp3(\?|$)/i.test(gen[0]) ? 'audio/mpeg' : /\.mp4(\?|$)/i.test(gen[0]) ? 'video/mp4' : /\.mov(\?|$)/i.test(gen[0]) ? 'video/quicktime' : 'image/png';
     if (buf.byteLength <= 24 * 1024 * 1024) {   // KV держит до 25 МБ
       await env.SPEND.put('file_' + id, buf, { metadata: { ct } });
       await env.SPEND.put('img_saved_' + id, '1');
@@ -765,6 +775,96 @@ async function musicStart(env, body, headers) {
   const price = musicPrice(m, dur);
   await addImgSpend(env, price);
   return json({ task_id: d.request_id, model: modelId, model_name: m.name, credits: price, music: { day: day + 1, dayLimit: lim } }, 200, headers);
+}
+// ===== Видео через fal: Kling 4.0 и Seedance 2.5 =====
+// Запуск: POST /video {model, resolution, duration, aspect, prompt, first, refs:[{url, note}], video, video_sec}. Статус: GET /image/<task_id>.
+// first — утверждённый первый кадр; refs — остальные образцы с ролями; video — чистый ролик превиза (MP4) как образец движения камеры.
+// Адреса, поля и цены сверены со страницами fal 02.12.2026. Цены — доллары за секунду.
+//   VIDEO_DAILY_LIMIT — текст, сколько видео в сутки на всех, по умолчанию 5
+//   VIDEO_MAX_USD     — текст, потолок цены одного запуска в долларах, по умолчанию 10
+const VIDEO_MODELS = {
+  'kling-4': { name: 'Kling 4.0', style: 'kling', ep: 'kling/v4/reference-to-video', min: 3, max: 30, refMin: 3, recommended: true,
+    rate: { '720p': 0.157, '1080p': 0.235 }, rateRef: { '720p': 0.094, '1080p': 0.141 } },
+  'seedance-2-5': { name: 'Seedance 2.5', style: 'seedance', ep: 'bytedance/seedance-2.5/reference-to-video', epImg: 'bytedance/seedance-2.5/image-to-video', min: 4, max: 30, refMin: 1.8,
+    rate: { '720p': 0.473, '1080p': 1.164 }, refK: 0.6 },
+};
+// Цена запуска в тысячных доллара (как у картинок). out — секунды результата, ref — секунды ролика-образца (0, если его нет).
+// Kling с роликом-образцом: ставка ниже, но считаются секунды образца + результата, не меньше двух длин результата.
+// Seedance с роликом-образцом: (образец + результат) × 0,6.
+function videoPrice(m, res, out, ref) {
+  const usd = m.rateRef ? (ref > 0 ? m.rateRef[res] * Math.max(ref + out, 2 * out) : m.rate[res] * out)
+    : m.rate[res] * (ref > 0 ? (ref + out) * m.refK : out);
+  return Math.ceil(usd * 1000);
+}
+async function videoCounts(env) {
+  const day = env.SPEND ? parseInt(await env.SPEND.get('vid_' + dayKey()) || '0', 10) : 0;
+  return { enabled: !!env.FAL_KEY, day, dayLimit: parseInt(env.VIDEO_DAILY_LIMIT || '5', 10), maxUsd: parseFloat(env.VIDEO_MAX_USD || '10'),
+    models: Object.entries(VIDEO_MODELS).map(([id, m]) => ({ id, name: m.name, min: m.min, max: m.max, refMin: m.refMin, rate: m.rate, rateRef: m.rateRef || null, refK: m.refK || null, recommended: !!m.recommended })) };
+}
+// Роли входов дописываются к промпту гида: у Kling первый кадр идёт отдельным полем, у Seedance он первая картинка (@Image1).
+function videoPayload(m, o) {
+  const notes = [];
+  const imgs = m.style === 'seedance' && o.first ? [o.first].concat(o.refs.map(r => r.url)) : o.refs.map(r => r.url);
+  if (o.first) notes.push(m.style === 'seedance' ? '@Image1 is the first frame of the video: start exactly from it.' : 'The video starts exactly from the start frame.');
+  o.refs.forEach((r, i) => { if (r.note) notes.push('@Image' + (i + 1 + (m.style === 'seedance' && o.first ? 1 : 0)) + ' is ' + r.note + '.'); });
+  if (o.video) notes.push('@Video1 is a rough grey 3D previz of this same piece with no characters in it: copy ONLY its camera movement, framing and timing, exactly. Do not copy its look, its grey colours or its empty set.');
+  const prompt = o.prompt + (notes.length ? '\n\n' + notes.join(' ') : '');
+  if (m.style === 'seedance') {
+    if (!o.video && !o.refs.length && o.first) return { ep: m.epImg, body: { prompt, image_url: o.first, duration: String(o.duration), resolution: o.resolution, generate_audio: true } };
+    const p = { prompt, duration: String(o.duration), resolution: o.resolution, aspect_ratio: o.aspect, generate_audio: true };
+    if (imgs.length) p.image_urls = imgs;
+    if (o.video) p.video_urls = [o.video];
+    return { ep: m.ep, body: p };
+  }
+  const p = { prompt, duration: o.duration, resolution: o.resolution, aspect_ratio: o.aspect };
+  if (o.first) p.start_image_url = o.first;
+  if (imgs.length) p.image_urls = imgs;
+  if (o.video) p.video_urls = [o.video];
+  return { ep: m.ep, body: p };
+}
+async function videoStart(env, body, headers, origin) {
+  if (!env.FAL_KEY) return json({ error: 'no_fal' }, 500, headers);
+  if (!env.SPEND) return json({ error: 'no_kv' }, 500, headers);
+  const m = VIDEO_MODELS[body.model];
+  if (!m) return json({ error: 'bad_model' }, 400, headers);
+  const resolution = body.resolution === '1080p' ? '1080p' : '720p';
+  const aspect = body.aspect === '16:9' ? '16:9' : '9:16';
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 6000) : '';
+  if (!prompt) return json({ error: 'no_prompt' }, 400, headers);
+  const duration = Math.round(Number(body.duration));
+  if (!(duration >= m.min && duration <= m.max)) return json({ error: 'bad_duration', min: m.min, max: m.max }, 400, headers);
+  // Входы — только наши сохранённые файлы (утверждённые в приложении).
+  const ours = u => typeof u === 'string' && u.startsWith(origin + '/file/');
+  const first = ours(body.first) ? body.first : '';
+  const refs = (Array.isArray(body.refs) ? body.refs : []).filter(r => r && ours(r.url) && r.url !== first)
+    .slice(0, 8).map(r => ({ url: r.url, note: String(r.note || '').replace(/[\r\n@]+/g, ' ').trim().slice(0, 200) }));
+  if (!first && !refs.length) return json({ error: 'no_refs' }, 400, headers);
+  let video = '', videoSec = 0;
+  if (body.video) {
+    if (!ours(body.video)) return json({ error: 'bad_video' }, 400, headers);
+    const meta = await env.SPEND.getWithMetadata('file_' + body.video.slice((origin + '/file/').length), { type: 'stream' });
+    const ct = meta && meta.metadata && meta.metadata.ct;
+    if (!meta || !meta.value || !/^video\/(mp4|quicktime)$/.test(ct || '')) return json({ error: 'bad_video' }, 400, headers);
+    try { await meta.value.cancel(); } catch {}
+    videoSec = Number(body.video_sec);
+    if (!(videoSec >= m.refMin && videoSec <= 30)) return json({ error: 'bad_video_sec', min: m.refMin, max: 30 }, 400, headers);
+    video = body.video;
+  }
+  const credits = videoPrice(m, resolution, duration, videoSec);
+  const c = await videoCounts(env);
+  if (c.day >= c.dayLimit) return json({ error: 'limit_day', video: c }, 429, headers);
+  if (credits / 1000 > c.maxUsd) return json({ error: 'too_expensive', credits, video: c }, 400, headers);
+  // Кнопка в приложении показывает цену; запуск идёт, только если она совпала с расчётом сервера («да» дано на эту сумму).
+  if (Number(body.credits) !== credits) return json({ error: 'price_changed', credits, video: c }, 409, headers);
+  const pl = videoPayload(m, { prompt, first, refs, video, duration, resolution, aspect });
+  const r = await fetch(FAL_Q + pl.ep, { method: 'POST',
+    headers: { authorization: 'Key ' + env.FAL_KEY, 'content-type': 'application/json' }, body: JSON.stringify(pl.body) });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || !d.request_id) return json({ error: 'fal', status: r.status, detail: d ? JSON.stringify(d.detail || d).slice(0, 400) : '' }, 502, headers);
+  await env.SPEND.put('vid_' + dayKey(), String(c.day + 1), { expirationTtl: 3 * 86400 });
+  await env.SPEND.put('img_task_' + d.request_id, 'fal:' + JSON.stringify({ status_url: d.status_url, response_url: d.response_url }), { expirationTtl: 86400 });
+  await addImgSpend(env, credits);
+  return json({ task_id: d.request_id, model: body.model, model_name: m.name, credits, resolution, duration, video: { ...c, day: c.day + 1 } }, 200, headers);
 }
 async function fileGet(env, id, headers, request) {
   if (!/^[A-Za-z0-9-]{8,64}$/.test(id) || !env.SPEND) return new Response('not found', { status: 404 });
