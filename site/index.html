@@ -1751,9 +1751,66 @@ async function docText(f){
   if(/\.rtf$/i.test(f.name||'')) t=t.replace(/\\par[d]?/g,'\n').replace(/\{\\\*[^}]*\}/g,'').replace(/\\[a-z]+-?\d* ?/gi,'').replace(/[{}]/g,'');
   return t.trim();
 }
+/* Видео пользователя: гид видео не смотрит, поэтому приложение само берёт из ролика кадры через равные промежутки
+   (от 4 до 12, длинная сторона до 768 px) и отдаёт их гиду по порядку со временем каждого. Звук гиду не передаётся. */
+function mmss(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function videoFrames(f){
+  if(f._vf) return f._vf;
+  return f._vf=(async()=>{
+    const u=URL.createObjectURL(f), v=document.createElement('video');
+    const ev=(name,ms)=>new Promise((res,rej)=>{ const done=ok=>{ clearTimeout(tm); v.removeEventListener(name,on); v.removeEventListener('error',er); ok?res():rej(new Error(name)); };
+      const on=()=>done(true), er=()=>done(false), tm=setTimeout(()=>done(false),ms); v.addEventListener(name,on); v.addEventListener('error',er); });
+    try{
+      v.muted=true; v.playsInline=true; v.setAttribute('playsinline',''); v.preload='auto';
+      const meta=ev('loadedmetadata',20000); v.src=u; v.load(); await meta;
+      try{ await Promise.race([v.play(), new Promise(r=>setTimeout(r,3000))]); v.pause(); }catch(e){}   // телефон без запуска не отдаёт картинку кадра
+      if(v.readyState<2){ try{ await ev('loadeddata',8000); }catch(e){} }
+      let dur=v.duration;
+      if(!isFinite(dur)||!dur){ try{ const s=ev('seeked',6000); v.currentTime=1e7; await s; dur=v.duration; if(!isFinite(dur)||!dur) dur=v.currentTime; }catch(e){} }
+      const w=v.videoWidth, h=v.videoHeight;
+      if(!isFinite(dur)||!dur||!w||!h) return null;
+      const n=Math.max(4,Math.min(12,Math.round(dur/2))), k=Math.min(1,768/Math.max(w,h));
+      const c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k); const g=c.getContext('2d'), frames=[];
+      for(let i=0;i<n;i++){
+        const at=Math.min(Math.max(0,dur-0.05), dur*(i+0.5)/n);
+        try{ const s=ev('seeked',8000); v.currentTime=at; await s; await new Promise(r=>setTimeout(r,60)); g.drawImage(v,0,0,c.width,c.height);
+          frames.push({t:at, b64:c.toDataURL('image/jpeg',0.82).split(',')[1]}); }catch(e){}
+      }
+      return frames.length ? {dur, w, h, frames} : null;
+    }catch(e){ return null; }
+    finally{ try{ v.removeAttribute('src'); v.load(); }catch(e){} URL.revokeObjectURL(u); }
+  })();
+}
+/* До шести кадров ролика сохраняем на сервере как фото проекта: гид может взять их образцом места, одежды, позы и света. */
+async function uploadVideoFrames(files, comment){
+  const out=[]; const base=liveServer().replace(/\/$/,''); if(!base) return out;
+  for(const f of files){
+    if(!f.type.startsWith('video')) continue;
+    const vf=await videoFrames(f); if(!vf) continue;
+    const step=Math.ceil(vf.frames.length/6), pick=vf.frames.filter((x,i)=>i%step===0);
+    const got=await Promise.all(pick.map(async fr=>{
+      try{ const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:fr.b64})});
+        const d=await r.json(); return (r.ok&&d.url)?{fr,d}:null; }catch(e){ return null; } }));
+    for(const x of got){ if(!x) continue;
+      const n=(live.assets||[]).filter(a=>a.kind==='photo' && /^Տեսանյութի կադր /.test(a.subject)).length+1, subject='Տեսանյութի կադր '+n;
+      live.assets.push({id:x.d.id, kind:'photo', subject, url:x.d.url, approved:true, t:Date.now(), desc:String(x.d.desc||'').slice(0,300),
+        say:('frame at '+mmss(x.fr.t)+' of the video the user attached'+(comment?'; the user wrote: '+comment:'')).slice(0,200)});
+      x.fr.label='photo:'+subject; out.push('photo:'+subject);
+    }
+  }
+  if(out.length){ ensureCodes(); liveSave(); }
+  return out;
+}
 async function fileBlocks(files){
   const blocks=[];
   for(const f of files){
+    if(f.type.startsWith('video')){
+      const vf=await videoFrames(f);
+      if(!vf){ blocks.push({type:'text', text:`(Written by the app: the user attached a video file «${f.name}», but this browser could not open it, so there are NO frames of it here. Say so honestly in one sentence and ask the user to attach it again as MP4, or to send 3-4 screenshots, or to describe it in words.)`}); continue; }
+      blocks.push({type:'text', text:`(Written by the app: the user attached a VIDEO «${f.name}»: ${Math.round(vf.dur*10)/10} s long, ${vf.w}×${vf.h}${vf.h>vf.w?' vertical':vf.w>vf.h?' horizontal':' square'}. You cannot play video, so the app took ${vf.frames.length} frames out of it at equal steps; they follow in time order, each with its time in the video. Read them as one film: see «An attached video» in your rules. The sound is NOT available to you.)`});
+      for(const fr of vf.frames){ blocks.push({type:'text', text:'Frame at '+mmss(fr.t)+(fr.label?' (saved as '+fr.label+')':'')+':'}); blocks.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data:fr.b64}}); }
+      continue;
+    }
     if(f.type.startsWith('image/')){
       // гиду хватает 1600 px: большие фото с телефона (по 3–6 МБ) иначе не пролезают в запрос (ошибка too_big)
       let b64=null, mt='image/jpeg'; try{ b64=await photoJpeg(f); }catch(e){}
@@ -2069,7 +2126,8 @@ async function liveFlow(id){
     if(pendingFiles && pendingFiles.length){
       const files=pendingFiles; pendingFiles=null; renderAtt();
       const comment=r.label.replace(/^📎\s*/,'').replace(/^Ռեֆերենս$/,'').trim();
-      const saved = (await uploadPhotos(files, comment)).concat(await uploadTracks(files));
+      if(files.some(f=>f.type.startsWith('video'))) sys('🎞 Տեսանյութից կադրեր եմ վերցնում, որ տեսնեմ այն…');
+      const saved = (await uploadPhotos(files, comment)).concat(await uploadTracks(files), await uploadVideoFrames(files, comment));
       userContent = (await fileBlocks(files)).concat([{type:'text', text:(files.every(isDoc)?'Ահա իմ ֆայլը։':'Ահա իմ ռեֆերենսը։')+(comment?' Իմ մեկնաբանությունը՝ '+comment:'')
         +(saved.length?' (Written by the app: saved as references '+saved.join(', ')+'. Use these labels in options so the user sees the photo on the button.)':'')
         +(files.some(f=>f.annotOf)?' (Written by the app: the attached image is the drawn picture '+files.filter(f=>f.annotOf).map(f=>f.annotOf).join(', ')+' with the user\'s MARKS drawn on it: arrows (A→B, possibly curved: move/turn/direction, or "this goes there"), circles and boxes (this area / this object), numbers (items referred to in the comment), brush strokes. Read the marks together with the comment and propose a NEW clean generation of that picture (same kind and subject, edit_of = that label, the usual approved references in uses) with the full prompt rewritten so the change is described in plain words and positions (never mention marks, arrows or circles; the result must not contain them). If a mark is unclear, ask ONE short question first.)':'')}]);
