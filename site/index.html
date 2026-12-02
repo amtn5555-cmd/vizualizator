@@ -161,7 +161,10 @@ details.why[open]>summary:after{transform:rotate(180deg)}
 .typing{display:inline-flex;gap:4px;padding:14px 16px}
 .typing i{width:7px;height:7px;border-radius:50%;background:#bcae9f;animation:blink 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
-footer{border-top:1px solid var(--line);background:var(--bg);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+footer{border-top:1px solid var(--line);background:var(--bg);padding:10px 12px calc(10px + env(safe-area-inset-bottom));position:relative}
+#toEnd{position:absolute;right:14px;top:-52px;width:42px;height:42px;border-radius:50%;border:1px solid #e2d9ce;background:#fff;color:#e2643f;box-shadow:0 4px 14px rgba(30,20,10,.18);cursor:pointer;display:none;align-items:center;justify-content:center;z-index:4}
+#toEnd.on{display:flex}
+#toEnd.new::after{content:'';position:absolute;right:1px;top:1px;width:11px;height:11px;border-radius:50%;background:#e5352b;border:2px solid #fff}
 .inp{display:flex;gap:8px}
 @media(max-width:480px){.inp{gap:6px}.inp .clip,.inp .mic,.inp .send{width:42px;height:42px;font-size:18px}.inp input{padding:11px 14px}}
 .inp input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:12px 16px;font-size:16px;background:#fff;outline:none}
@@ -359,6 +362,7 @@ header{padding:calc(8px + env(safe-area-inset-top)) 14px 7px}
   </header>
   <main id="chat"></main>
   <footer>
+    <button type="button" id="toEnd" onclick="toEnd()" title="Ներքև" aria-label="Ներքև"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/></svg></button>
     <div class="stages" id="stages"></div>
     <div class="att" id="att" hidden></div>
     <div class="inp">
@@ -425,7 +429,14 @@ function openStage(i){
 function closeSheet(){document.getElementById('sheet').classList.remove('open');setTimeout(()=>document.getElementById('sheetBg').style.display='none',250);}
 
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
-function scroll(){chat.scrollTo({top:chat.scrollHeight,behavior:'smooth'});}
+/* Чат сам идёт вниз, только пока пользователь внизу. Поднялся вверх — остаётся там, где смотрит; вернуться вниз — кнопка со стрелкой
+   (красная точка на ней: внизу появилось новое). Свой ответ пользователя всегда возвращает вниз. */
+let stick=true, lastTop=0;
+function endGap(){ return chat.scrollHeight-chat.scrollTop-chat.clientHeight; }
+function endBtn(isNew){ const b=document.getElementById('toEnd'); if(!b) return; const on=!stick && endGap()>120; b.classList.toggle('on',on); if(!on) b.classList.remove('new'); else if(isNew) b.classList.add('new'); }
+function scroll(force){ if(force) stick=true; if(stick) chat.scrollTo({top:chat.scrollHeight,behavior:'smooth'}); endBtn(!stick); }
+function toEnd(){ scroll(true); }
+chat.addEventListener('scroll',()=>{ const t=chat.scrollTop; if(endGap()<40) stick=true; else if(t<lastTop-2) stick=false; lastTop=t; endBtn(false); },{passive:true});
 function esc(t){return t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function guard(id){ if(id!==runId) throw 'stop'; }
 
@@ -448,7 +459,7 @@ async function card(html, id){
 }
 function me(text, extra){
   const row=document.createElement('div'); row.className='row me';
-  row.innerHTML=`<div class="bubble">${esc(text)}${extra||''}</div>`; chat.appendChild(row); scroll();
+  row.innerHTML=`<div class="bubble">${esc(text)}${extra||''}</div>`; chat.appendChild(row); scroll(true);
 }
 /* ---------- Ответы, «Իմ տարբերակը» и откат назад ---------- */
 const BACK = {back:true};
@@ -875,7 +886,7 @@ const AVA=particleSVG(ICONS.orb,{density:1.3,dust:4,seed:21,links:false});
 /* ---------- Կենդանի ռեժիմ: живой мозг (модель через API) ---------- */
 /* Методика и ключ живут на сервере (server/worker.js). Здесь только адрес сервера. */
 const LIVE_SERVER_DEFAULT = 'https://vizualizator.amtn5555.workers.dev';
-let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], videos:[], format:'', title:'', previzOk:false };
+let live = { on:false, msgs:[], turns:[], storyV:0, lastStory:'', notes:{}, assets:[], videos:[], format:'', title:'', previzOk:false, noPreviz:false };
 /* ---------- Проекты: у каждого свой разговор, записи этапов и картинки ---------- */
 const PJ_KEY='viz_projects', CUR_KEY='viz_cur';
 function projList(){ try{ return JSON.parse(localStorage.getItem(PJ_KEY)||'[]'); }catch(e){ return []; } }
@@ -1056,7 +1067,7 @@ async function describeMissing(){
 }
 async function liveCall(){
   await describeMissing(); ensureCodes();
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint(), sheetHint()].filter(Boolean).join(' '), look: lookPlates(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint(), sheetHint(), refVideoHint()].filter(Boolean).join(' '), look: lookPlates(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk, skip:noPreviz()}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1602,6 +1613,23 @@ function refHint(){
     const s=String(a.subject||'').toLowerCase().trim(); if(s.length>=3 && t.includes(s)) add(a,'«'+a.subject+'»'); }
   return out.length ? 'Pictures the user\'s last message mentions (found by the app): '+out.slice(0,8).join('; ')+'. If the user asks to take such a picture as a reference, to show it from other sides or to change it, it is exactly this picture: use its label' : '';
 }
+/* Пользователь отказался от превиза: кнопкой «Առանց պրևիզի», словами (в том числе латиницей) или гид отметил это в ответе (previz_skip).
+   Тогда приложение не требует схему и превиз для опорных кадров. Новая схема от гида или утверждённый превиз отказ снимают. */
+const NO_PVZ_LABEL='⏭ Առանց պրևիզի';
+const NO_PVZ_RE=/առանց պրևիզ|պրևիզ\S*\s+(չեմ ուզում|պետք չէ|չի պետք|մի արա|չանենք)|pr[ea]viz\S*\s+(chem uzum|petq che|chi petq|mi ara|chanenq)|aranc pr[ea]viz|без превиз|превиз\S*\s+(не хочу|не нужен|не надо|не делай|пропус)|не хочу превиз|(no|without|skip)\s+(the\s+|a\s+)?previz|do(n'?t| not) want (the |a )?previz/i;
+function noPreviz(){
+  if(live.previzOk) return false;
+  if(!live.noPreviz){ const m=[...(live.msgs||[])].reverse().find(x=>x.role==='user');
+    const t=m ? (typeof m.content==='string' ? m.content : (m.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ')).replace(/\((Written by the app|Օգտատեր)[^)]*\)/g,' ') : '';
+    if(t.includes(NO_PVZ_LABEL) || NO_PVZ_RE.test(t)){ live.noPreviz=true; try{ liveSave(); }catch(e){} } }
+  return !!live.noPreviz;
+}
+/* В проекте есть кадры ролика, который прислал пользователь: раскадровка и опорные кадры идут по ним. */
+function refVideoHint(){
+  const fr=(live.assets||[]).filter(a=>a.kind==='photo' && a.approved && /^Տեսանյութի կադր /.test(a.subject)); if(!fr.length) return '';
+  const t=(live.turns||[])[(live.turns||[]).length-1], st=t?Number(t.stage):0; if(st>7) return '';
+  return 'The project has '+fr.length+' saved frames of the video the user attached: '+fr.slice(0,12).map(a=>'photo:'+a.subject+(a.say?' ['+String(a.say).split(';')[0]+']':'')).join(', ')+'. If the user repeats that video, see «Storyboard from the reference video»: the shot list repeats its shots one to one, and the key frame of each shot has the frame of that shot in uses.';
+}
 /* У героя утверждён облик в рост, а листа из трёх видов (спереди без головы, сзади, лицо) нет: гид обязан сделать лист, а он иногда шёл дальше. */
 /* Герои с утверждённым обликом, но без утверждённого листа. Пользователь может сам отказаться от листа словами («без листа», «առանց թերթի»): тогда герой отмечается и больше не числится. */
 function sheetOwed(){
@@ -1812,11 +1840,37 @@ function videoFrames(f){
       if(!isFinite(dur)||!dur){ try{ const s=ev('seeked',6000); v.currentTime=1e7; await s; dur=v.duration; if(!isFinite(dur)||!dur) dur=v.currentTime; }catch(e){} }
       const w=v.videoWidth, h=v.videoHeight;
       if(!isFinite(dur)||!dur||!w||!h) return null;
-      const n=Math.max(4,Math.min(12,Math.round(dur/2))), k=Math.min(1,768/Math.max(w,h));
+      const k=Math.min(1,768/Math.max(w,h));
       const c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k); const g=c.getContext('2d'), frames=[];
+      const seek=async at=>{ const s=ev('seeked',8000); v.currentTime=at; await s; };
+      // 1) ищем склейки: маленькие кадры через равный шаг, резкая смена картинки между соседними = новый план
+      let cuts=[];
+      try{
+        const tc=document.createElement('canvas'); tc.width=24; tc.height=24; const tg=tc.getContext('2d',{willReadFrequently:true});
+        const step=Math.max(0.25, dur/80), ds=[]; let prev=null;
+        for(let t=0.05; t<dur-0.05; t+=step){ await seek(t); tg.drawImage(v,0,0,24,24); const d=tg.getImageData(0,0,24,24).data;
+          if(prev){ let sum=0; for(let i=0;i<d.length;i+=4) sum+=Math.abs(d[i]-prev[i])+Math.abs(d[i+1]-prev[i+1])+Math.abs(d[i+2]-prev[i+2]); ds.push({t, d:sum/(24*24*3)}); }
+          prev=d; }
+        const sorted=ds.map(x=>x.d).sort((a,b)=>a-b), med=sorted[Math.floor(sorted.length/2)]||0;
+        for(const x of ds){ if(x.d>Math.max(22, med*4) && (!cuts.length || x.t-cuts[cuts.length-1]>0.6)) cuts.push(x.t-step/2); }
+      }catch(e){ cuts=[]; }
+      let shots=null;
+      if(cuts.length){ const edges=[0].concat(cuts,[dur]); shots=[]; for(let i=0;i<edges.length-1;i++) shots.push({from:edges[i], to:edges[i+1]}); }
+      if(shots && shots.length>=2){
+        // 2) по кадру на план (не больше 12); если планов мало, у самых длинных берём ещё и кадр ближе к концу
+        const use=shots.slice(0,12), at=[];
+        use.forEach((sh,i)=>at.push({t:Math.min(sh.to-0.05, sh.from+Math.min(0.5,(sh.to-sh.from)*0.35)), shot:i+1, from:sh.from, to:sh.to}));
+        const longest=use.map((sh,i)=>({i,len:sh.to-sh.from})).sort((a,b)=>b.len-a.len);
+        for(const L of longest){ if(at.length>=Math.min(12,Math.max(4,use.length))) break; if(L.len<3) break; const sh=use[L.i]; at.push({t:sh.from+(sh.to-sh.from)*0.8, shot:L.i+1, from:sh.from, to:sh.to, late:true}); }
+        at.sort((a,b)=>a.t-b.t);
+        for(const a of at){ try{ await seek(Math.max(0,a.t)); await new Promise(r=>setTimeout(r,60)); g.drawImage(v,0,0,c.width,c.height);
+          frames.push({...a, b64:c.toDataURL('image/jpeg',0.82).split(',')[1]}); }catch(e){} }
+        if(frames.length) return {dur, w, h, frames, shots:use.length, more:shots.length>12};
+      }
+      const n=Math.max(4,Math.min(12,Math.round(dur/2)));
       for(let i=0;i<n;i++){
         const at=Math.min(Math.max(0,dur-0.05), dur*(i+0.5)/n);
-        try{ const s=ev('seeked',8000); v.currentTime=at; await s; await new Promise(r=>setTimeout(r,60)); g.drawImage(v,0,0,c.width,c.height);
+        try{ await seek(at); await new Promise(r=>setTimeout(r,60)); g.drawImage(v,0,0,c.width,c.height);
           frames.push({t:at, b64:c.toDataURL('image/jpeg',0.82).split(',')[1]}); }catch(e){}
       }
       return frames.length ? {dur, w, h, frames} : null;
@@ -1830,14 +1884,14 @@ async function uploadVideoFrames(files, comment){
   for(const f of files){
     if(!f.type.startsWith('video')) continue;
     const vf=await videoFrames(f); if(!vf) continue;
-    const step=Math.ceil(vf.frames.length/6), pick=vf.frames.filter((x,i)=>i%step===0);
+    const cap=vf.shots ? 12 : 6, step=Math.ceil(vf.frames.length/cap), pick=vf.frames.filter((x,i)=>i%step===0);   // по планам сохраняем все кадры: по ним рисуются опорные кадры
     const got=await Promise.all(pick.map(async fr=>{
       try{ const r=await fetch(base+'/upload',{method:'POST',headers:{'content-type':'application/json','x-viz-code':liveCode()},body:JSON.stringify({ct:'image/jpeg',data:fr.b64})});
         const d=await r.json(); return (r.ok&&d.url)?{fr,d}:null; }catch(e){ return null; } }));
     for(const x of got){ if(!x) continue;
       const n=(live.assets||[]).filter(a=>a.kind==='photo' && /^Տեսանյութի կադր /.test(a.subject)).length+1, subject='Տեսանյութի կադր '+n;
       live.assets.push({id:x.d.id, kind:'photo', subject, url:x.d.url, approved:true, t:Date.now(), desc:String(x.d.desc||'').slice(0,300),
-        say:('frame at '+mmss(x.fr.t)+' of the video the user attached'+(comment?'; the user wrote: '+comment:'')).slice(0,200)});
+        say:((x.fr.shot?'shot '+x.fr.shot+' ('+mmss(x.fr.from)+'–'+mmss(x.fr.to)+')'+(x.fr.late?', near its end':'')+', ':'')+'frame at '+mmss(x.fr.t)+' of the video the user attached'+(comment?'; the user wrote: '+comment:'')).slice(0,200)});
       x.fr.label='photo:'+subject; out.push('photo:'+subject);
     }
   }
@@ -1850,8 +1904,8 @@ async function fileBlocks(files){
     if(f.type.startsWith('video')){
       const vf=await videoFrames(f);
       if(!vf){ blocks.push({type:'text', text:`(Written by the app: the user attached a video file «${f.name}», but this browser could not open it, so there are NO frames of it here. Say so honestly in one sentence and ask the user to attach it again as MP4, or to send 3-4 screenshots, or to describe it in words.)`}); continue; }
-      blocks.push({type:'text', text:`(Written by the app: the user attached a VIDEO «${f.name}»: ${Math.round(vf.dur*10)/10} s long, ${vf.w}×${vf.h}${vf.h>vf.w?' vertical':vf.w>vf.h?' horizontal':' square'}. You cannot play video, so the app took ${vf.frames.length} frames out of it at equal steps; they follow in time order, each with its time in the video. Read them as one film: see «An attached video» in your rules. The sound is NOT available to you.)`});
-      for(const fr of vf.frames){ blocks.push({type:'text', text:'Frame at '+mmss(fr.t)+(fr.label?' (saved as '+fr.label+')':'')+':'}); blocks.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data:fr.b64}}); }
+      blocks.push({type:'text', text:`(Written by the app: the user attached a VIDEO «${f.name}»: ${Math.round(vf.dur*10)/10} s long, ${vf.w}×${vf.h}${vf.h>vf.w?' vertical':vf.w>vf.h?' horizontal':' square'}. You cannot play video, so the app took ${vf.frames.length} frames out of it ${vf.shots?'by its cuts: it found '+vf.shots+' shots'+(vf.more?' (only the first 12 are given)':'')+', and each frame says which shot it belongs to and the time range of that shot':'at equal steps (it found no cuts)'}; they follow in time order, each with its time in the video. Read them as one film: see «An attached video» in your rules. The sound is NOT available to you.)`});
+      for(const fr of vf.frames){ blocks.push({type:'text', text:(fr.shot?'Shot '+fr.shot+' ('+mmss(fr.from)+'–'+mmss(fr.to)+')'+(fr.late?', near its end':'')+'. ':'')+'Frame at '+mmss(fr.t)+(fr.label?' (saved as '+fr.label+')':'')+':'}); blocks.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data:fr.b64}}); }
       continue;
     }
     if(f.type.startsWith('image/')){
@@ -1891,7 +1945,9 @@ async function liveRender(id, p, fresh){
   }
   if(fresh && p.scheme && p.scheme.show) await addScheme(p.scheme, id);
   if(fresh){ const ps=pvzScheme(); if(ps && ps.sc && !ps.a.pvzShown){ ps.a.pvzShown=true; if(pvzRedo()){ live.previzOk=false; await card(previzCard(ps.a), id); } } }
-  if(fresh && p.previz_approved && !live.previzOk){ live.previzOk=true; sys('✅ Պրևիզը հաստատված է․ հիմա կարող ենք նկարել հենակետային կադրերը'); }
+  if(fresh && p.scheme && p.scheme.show && live.noPreviz){ live.noPreviz=false; }
+  if(fresh && p.previz_skip && !live.previzOk && !live.noPreviz){ live.noPreviz=true; sys('⏭ Աշխատում ենք առանց պրևիզի․ հենակետային կադրերը կնկարենք առանց դրա'); }
+  if(fresh && p.previz_approved && !live.previzOk){ live.previzOk=true; live.noPreviz=false; sys('✅ Պրևիզը հաստատված է․ հիմա կարող ենք նկարել հենակետային կադրերը'); }
   if(voiceOn) await speak(p.message, id);
 }
 /* Автосохранение разговора (живой режим): переживает обновление страницы */
@@ -1917,7 +1973,7 @@ const IDB={ db:null,
 let lastSaved=null, saveWarned=false;
 function liveSave(){
   const data={msgs:stripImgs(live.msgs), turns:live.turns, storyV:live.storyV, lastStory:live.lastStory, cost:live.cost||0, tok:live.tok||0, stage:curStage, sv:2,
-    notes:live.notes, assets:live.assets, videos:live.videos||[], format:live.format, title:live.title, previzOk:!!live.previzOk, html:chatSnapshot(), t:Date.now()};
+    notes:live.notes, assets:live.assets, videos:live.videos||[], format:live.format, title:live.title, previzOk:!!live.previzOk, noPreviz:!!live.noPreviz, html:chatSnapshot(), t:Date.now()};
   lastSaved=data; const key=saveKey();
   let lsOk=false;
   try{ localStorage.setItem(key, JSON.stringify(data)); lsOk=true; }
@@ -2037,7 +2093,7 @@ async function liveIntro(id){
 function newProject(){ projNew(); closeSheet(); restart(); }
 async function liveFlow(id){
   live.cost=0; live.tok=0; updateModeBadge();
-  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.videos=[]; live.format=''; live.title=''; live.previzOk=false; hist=[]; setStage(-1); showTitle();
+  live.msgs=[]; live.turns=[]; live.storyV=0; live.lastStory=''; live.notes={}; live.assets=[]; live.videos=[]; live.format=''; live.title=''; live.previzOk=false; live.noPreviz=false; hist=[]; setStage(-1); showTitle();
   let userContent='(Օգտատերը նոր բացեց հավելվածը։ Սկսիր զրույցը։)';
   await cloudPull(); guard(id);
   let saved=await liveLoad(); let resume=false;
@@ -2045,7 +2101,7 @@ async function liveFlow(id){
   tourFmt=false; if(!saved) await liveIntro(id);
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
-      notes:saved.notes||{}, assets:saved.assets||[], videos:saved.videos||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
+      notes:saved.notes||{}, assets:saved.assets||[], videos:saved.videos||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk, noPreviz:!!saved.noPreviz}); showTitle();
     chat.innerHTML=saved.html||''; setStage(stageFix(saved)); updateModeBadge(); try{ decorateMarks(); }catch(e){}
     sys('💾 Վերականգնված է նախորդ զրույցը');
     if(!saved.html) await liveRender(id, live.turns[live.turns.length-1], false);
@@ -2126,8 +2182,9 @@ async function liveFlow(id){
         }
         const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : [])
           .concat(mplan ? musicModels().map(m=>({label:musicLabel(m,mplan.duration), primary:!!m.recommended && !plan})) : [])
-          .concat(autoPicks(cur), cur.options||[]);
+          .concat(autoPicks(cur), cur.options||[], (Number(cur.stage)===6 && !live.previzOk && !noPreviz() && !plan) ? [{label:NO_PVZ_LABEL, small:'միանգամից հենակետային կադրեր'}] : []);
         r = await prompt(id,{options:opts, own:true, free:true, placeholder:cur.input_hint||'Իմ պատասխանը…'});
+        if(r.label===NO_PVZ_LABEL && !live.noPreviz){ live.noPreviz=true; liveSave(); sys('⏭ Աշխատում ենք առանց պրևիզի․ հենակետային կադրերը կնկարենք առանց դրա'); }
         { // «✅ Հաստատել вид:имя#N» — имя может быть из нескольких слов («Կանաչ ճանճը»), поэтому ищем ярлык целиком
           const hit=/✅|հաստատ/i.test(r.label) && draftList().sort((x,y)=>y.label.length-x.label.length).find(d=>r.label.includes(d.label));
           if(hit && applyApprove({approve_image:hit.label, image_job:cur.image_job})){ live.userApproved=hit.a.kind+':'+hit.a.subject; liveSave();
@@ -2207,8 +2264,8 @@ function jobPlan(job){
   }
   const subj=(job.subject||'').trim();
   const appr=(k,sb)=>live.assets.find(a=>a.approved&&a.kind===k&&a.subject===sb);
-  if(job.kind==='keyframe' && !(live.assets||[]).some(a=>a.approved&&a.kind==='scheme')) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Նախ՝ միզանսցենը (սխեման վերևից), հետո՝ 3D պրևիզը։'};
-  if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ 3D պրևիզը։'};
+  if(job.kind==='keyframe' && !noPreviz() && !(live.assets||[]).some(a=>a.approved&&a.kind==='scheme')) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Նախ՝ միզանսցենը (սխեման վերևից), հետո՝ 3D պրևիզը։'};
+  if(job.kind==='keyframe' && !noPreviz() && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ 3D պրևիզը։'};
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
   { // порядок этапа героев держит само приложение: пока у героя есть облик, но нет листа, другое не рисуем (его же лицо, облик и лист можно)
@@ -2252,7 +2309,7 @@ function jobPlan(job){
   // Гид кадр превиза иногда не называет: добавляем сами. Не смогли понять, какой это план, — не рисуем и говорим гиду, чего не хватает.
   // Гид мог назвать кадр превиза с ошибкой в названии («պլան 02», без точки): такой ярлык не находится, поэтому смотрим, нашёлся ли кадр, а не назван ли он.
   const isPv=u=>{ const a=u.startsWith('photo:') && appr('photo',u.slice(6).trim()); return !!(a && a.previz && a.url); };
-  if(job.kind==='keyframe' && !need.some(isPv)){
+  if(job.kind==='keyframe' && !noPreviz() && !need.some(isPv)){
     const named=need.map(u=>/^photo:\s*Պրևիզ\D*(\d+)/.exec(u)).find(Boolean);
     const pf=pvzFrameFor(subj, job, named&&named[1]);
     if(pf) need.unshift('photo:'+pf.subject);
@@ -3302,7 +3359,7 @@ async function flow(id){
 }
 
 function restart(){
-  runId++; ownHandler=null; if('speechSynthesis' in window) speechSynthesis.cancel(); stopListen(); chat.innerHTML=''; inp.value=''; inp.disabled=true; sendBtn.disabled=true;
+  stick=true; runId++; ownHandler=null; if('speechSynthesis' in window) speechSynthesis.cancel(); stopListen(); chat.innerHTML=''; inp.value=''; inp.disabled=true; sendBtn.disabled=true;
   inp.placeholder='Ընտրեք պատասխանը ↑';
   const id=runId; liveInit().then(ok=> ok ? liveFlow(id) : flow(id)).catch(e=>{ if(e==='stop') return; console.error(e);
     if(live.on){ sys('Կենդանի ռեժիմը չմիացավ ('+(e&&e.message||e)+'). Միացնում եմ դեմո ռեժիմը։'); live.on=false; updateModeBadge(); flow(id).catch(()=>{}); } });
