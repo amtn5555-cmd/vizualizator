@@ -920,6 +920,10 @@ function delProject(id){
 const KIND_HY={scheme:'Միզանսցեն (վերևից)',track:'Երգ',photo:'Լուսանկար',face:'Դեմք',look:'Տեսք հագուստով',sheet:'Նմուշների թերթ (3 պատկեր)',prop:'Առարկա',location:'Վայր',keyframe:'Հենակետային կադր'};
 const ROLE_HY={photo:'դեմքը (լուսանկարից)',face:'դեմքը',look:'հագուստ և համամասնություններ',sheet:'հագուստ և համամասնություններ',location:'վայրը',prop:'առարկան',keyframe:'կադրը'};
 const KIND_FMT={face:'3:4',look:'2:3',sheet:'16:9',prop:'1:1'};
+/* Форматы проекта. VID_FMT — те, что видеомодель задаёт сама (сверено со страницей Kling 4.0 на fal, 02.12.2026); у остальных форма видео берётся от первого кадра. */
+const PROJ_FMT=['9:16','16:9','1:1','4:3','3:4','21:9','3:2','2:3'], VID_FMT=['9:16','16:9','1:1','21:9'];
+function projFmt(){ return PROJ_FMT.includes(live.format) ? live.format : '9:16'; }
+function fmtRatio(f){ const m=/^(\d+):(\d+)$/.exec(String(f||'')); return m ? Number(m[1])/Number(m[2]) : 9/16; }
 /* Утверждённый сценарий: оформленный вид в панели и поверх приложения (без нового окна — телефоны его блокируют). */
 function scriptBody(){
   const E=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1128,43 +1132,69 @@ function musicCard(j){
     <p class="cap">Ընտրեք մոդելը՝</p>
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${musicModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${musicPrice(m,j.duration)} կրեդիտ (${usd(musicPrice(m,j.duration))}) — ${esc(MUSIC_WHY[m.id]||'')}</li>`).join('')}</ul></div>`;
 }
-async function makeTrack(id, j, model){
+/* Песня делается 1–3 минуты и дольше. Номер задачи сразу записывается в ход разговора (cur.m_task): если страницу обновили,
+   телефон уснул или связь пропала, приложение не запускает и не оплачивает песню заново, а дожидается уже запущенной.
+   Пока ждём, карточка показывает, сколько прошло и что отвечает сервер. task — уже запущенная задача (после обновления страницы). */
+async function makeTrack(id, j, model, task){
   const base=liveServer().replace(/\/$/,''); const H={'content-type':'application/json','x-viz-code':liveCode()};
+  const cur=live.turns[live.turns.length-1];
+  chat.querySelectorAll('.mwait').forEach(n=>{ const r=n.closest('.row'); if(r) r.remove(); });   // карточка ожидания из сохранённой истории (страницу обновили)
   const row=document.createElement('div'); row.className='row';
-  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎵 Ստեղծում եմ երգը (1–3 րոպե)… · ${esc(j.title||'')}</span><div class="ph">⏳</div></div></div>`;
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎵 Ստեղծում եմ երգը… · ${esc(j.title||'')}</span><div class="ph">⏳</div><div class="cap mwait" style="text-align:center;margin-top:8px"></div></div></div>`;
   chat.appendChild(row); scroll();
+  const note=row.querySelector('.mwait');
+  const drop=()=>{ if(cur){ cur.m_task=null; liveSave(); } };
   const fail=(msg)=>{ row.remove(); sys('🎵 '+msg); return null; };
-  let d;
-  try{ const r=await fetch(base+'/music',{method:'POST',headers:H,body:JSON.stringify({model:model.id, prompt:j.prompt, lyrics:j.lyrics, instrumental:!!j.instrumental, duration:j.duration})}); d=await r.json().catch(()=>({}));
-    if(d.music && live.bal && live.bal.images) live.bal.images.music={...(live.bal.images.music||{}), ...d.music};
-    if(!r.ok || d.error){
-      if(d.error==='limit_day') return fail('Այսօրվա երգերի սահմանը սպառված է');
-      return fail('Չստացվեց · '+(d.error||r.status)+(d.detail?' · '+d.detail:''));
-    }
-  }catch(e){ return fail('Կապի խնդիր · '+e.message); }
-  fetchBalance();
-  const t0=Date.now();
-  while(Date.now()-t0 < 420000){
-    await sleep(4000); guard(id);
-    let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
-    if(st.status==='COMPLETED' && st.urls && st.urls.length){
-      const u=st.urls[0];
-      const duration = st.duration || await audioDuration(u);
-      const asset={id:d.task_id, kind:'track', subject:j.title||'Երգ', url:u, approved:false, t:Date.now(), model:d.model_name||model.name, duration};
-      live.assets.push(asset);
-      row.querySelector('.card').innerHTML=`<div class="body"><span class="tag">🎵 Երգ · ${esc(asset.subject)} · ${esc(asset.model)} · ${Math.round(duration)} վրկ · <a href="${esc(u)}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը ժամանակավոր է':''}</span>
-        <audio src="${esc(u)}" controls preload="metadata" style="width:100%;margin-top:10px"></audio>
-        <div class="cap">Լսեք և որոշեք</div></div>`;
-      scroll(); updateModeBadge(); liveSave();
-      return asset;
-    }
-    if(st.status==='FAILED') return fail('Երգը չստացվեց'+(st.detail?' · '+String(st.detail).slice(0,200):'')+' · Փորձեք այլ մոդել։');
+  let d=task;
+  if(!d){
+    try{ const r=await fetch(base+'/music',{method:'POST',headers:H,body:JSON.stringify({model:model.id, prompt:j.prompt, lyrics:j.lyrics, instrumental:!!j.instrumental, duration:j.duration})}); d=await r.json().catch(()=>({}));
+      if(d.music && live.bal && live.bal.images) live.bal.images.music={...(live.bal.images.music||{}), ...d.music};
+      if(!r.ok || d.error){
+        if(d.error==='limit_day') return fail('Այսօրվա երգերի սահմանը սպառված է');
+        return fail('Չստացվեց · '+(d.error||r.status)+(d.detail?' · '+d.detail:''));
+      }
+    }catch(e){ return fail('Կապի խնդիր · '+e.message); }
+    d={task_id:d.task_id, model_name:d.model_name||model.name, model:model.id, t:Date.now()};
+    if(cur){ cur.m_task=d; liveSave(); }
+    fetchBalance();
   }
-  return fail('Շատ երկար է տևում');
+  const began=d.t||Date.now(); let state='', lost=0;
+  const STATE={IN_QUEUE:'հերթում է', IN_PROGRESS:'ստեղծվում է', CREATED:'հերթում է'};
+  const show=()=>{ const sec=Math.max(0,Math.round((Date.now()-began)/1000));
+    note.textContent=`Անցել է ${mmss(sec)} · ${lost>2?'կապ չկա, նորից եմ փորձում':(STATE[state]||'սպասում եմ պատասխանի')} · սովորաբար 1–3 րոպե։ Երգը չի կորչի, եթե էջը թարմացնեք կամ հեռախոսը քնի։`; };
+  const tick=setInterval(show,1000); show();
+  try{
+    for(;;){
+      const t0=Date.now();
+      while(Date.now()-t0 < 600000){
+        guard(id);
+        let st=null; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); lost=0; }catch(e){ lost++; }
+        if(st && st.error==='unknown_task'){ drop(); return fail('Այս երգի առաջադրանքը սերվերում այլևս չկա։ Գործարկեք նորից։'); }
+        if(st && st.status==='COMPLETED' && st.urls && st.urls.length){
+          const u=st.urls[0];
+          const duration = st.duration || await audioDuration(u);
+          const asset={id:d.task_id, kind:'track', subject:j.title||'Երգ', url:u, approved:false, t:Date.now(), model:d.model_name||model.name, duration};
+          live.assets.push(asset); if(cur) cur.m_task=null;
+          row.querySelector('.card').innerHTML=`<div class="body"><span class="tag">🎵 Երգ · ${esc(asset.subject)} · ${esc(asset.model)} · ${Math.round(duration)} վրկ · <a href="${esc(u)}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը ժամանակավոր է':''}</span>
+            <audio src="${esc(u)}" controls preload="metadata" style="width:100%;margin-top:10px"></audio>
+            <div class="cap">▶ Սեղմեք նվագարկիչին, լսեք և որոշեք</div></div>`;
+          scroll(); updateModeBadge(); liveSave();
+          return asset;
+        }
+        if(st && st.status==='FAILED'){ drop(); return fail('Երգը չստացվեց'+(st.detail?' · '+String(st.detail).slice(0,200):'')+' · Փորձեք այլ մոդել։'); }
+        if(st && st.status) state=st.status;
+        await sleep(4000);
+      }
+      // десять минут без результата: задачу не бросаем (она оплачена), спрашиваем, ждать ли дальше
+      note.textContent='Տասը րոպե անցավ, երգը դեռ պատրաստ չէ։';
+      const r=await prompt(id,{options:[{label:'⏳ Սպասել էլի',primary:true},{label:'✖ Չսպասել'}], back:false});
+      if(r.label!=='⏳ Սպասել էլի'){ drop(); return fail('Դադարեցի սպասել այս երգին։'); }
+    }
+  } finally { clearInterval(tick); }
 }
-async function musicLoop(id, j, model){
+async function musicLoop(id, j, model, task){
   for(;;){
-    const asset = await makeTrack(id, j, model);
+    const asset = await makeTrack(id, j, model, task); task=null;
     if(!asset) return null;
     const n=live.assets.filter(a=>a.kind==='track'&&a.subject===asset.subject).length;
     const others = musicModels().filter(m=>m.id!==model.id);
@@ -1416,7 +1446,7 @@ async function openPreviz(){
   const got=pvzScheme();
   if(!got || !got.sc){ sys('🎬 Պրևիզի համար նախ պետք է հաստատված միզանսցեն (սխեմա վերևից)։'); return; }
   pvzClose();
-  const fmt=live.format||'9:16', aspect=fmt==='16:9'?16/9:9/16;
+  const fmt=projFmt(), aspect=fmtRatio(fmt);
   const ov=document.createElement('div'); ov.id='pvzOv';
   ov.innerHTML=`<div class="pvz-bar"><b>🎬 Պրևիզ · ${esc(got.a.subject)}</b><button class="pvz-x" onclick="pvzClose()" aria-label="Փակել">✕</button></div>
    <div class="pvz-main" id="pvzMain"><div class="pvz-left">
@@ -2180,6 +2210,12 @@ async function liveFlow(id){
             if(!cur.video_shown){ sys('🎬 Տեսանյութի գեներացիան այս սերվերում միացված չէ։'); cur.video_shown=true; liveSave(); }
           }
         }
+        if(mplan && cur.m_task && cur.m_task.task_id){   // песня уже запущена и оплачена (страницу обновили): ждём её
+          const mm=musicModels().find(m=>m.id===cur.m_task.model) || musicModels()[0] || {id:cur.m_task.model, name:cur.m_task.model_name||''};
+          const res = await musicLoop(id, mplan, mm, cur.m_task);
+          if(res){ cur.music_done = true; liveSave(); r={label:res}; break; }
+          continue;
+        }
         const opts = (plan ? imgModels().map(m=>({label:drawLabel(m), primary:m.recommended})) : [])
           .concat(mplan ? musicModels().map(m=>({label:musicLabel(m,mplan.duration), primary:!!m.recommended && !plan})) : [])
           .concat(autoPicks(cur), cur.options||[], (Number(cur.stage)===6 && !live.previzOk && !noPreviz() && !plan) ? [{label:NO_PVZ_LABEL, small:'միանգամից հենակետային կադրեր'}] : []);
@@ -2409,7 +2445,7 @@ function refEdit(act, code){
   wrap.innerHTML=refsBlock(plan); liveSave();
 }
 /* Формат предмета, места и кадра пользователь может переключить в карточке; у лица, облика и листа он жёстко по методу. */
-const FMT_PICK=['1:1','3:4','16:9','9:16'];
+const FMT_PICK=['9:16','16:9','1:1','4:3','3:4','21:9','3:2','2:3'];
 function fmtBlock(plan){
   if(!plan.canFmt) return `<p class="cap">Ձևաչափ ${esc(plan.aspect)}</p>`;
   return `<div class="fmt-row"><span class="cap">Ձևաչափ՝</span>${FMT_PICK.map(f=>`<span class="fmt-b${f===plan.aspect?' on':''}" role="button" onclick="fmtEdit('${f}')">${f}</span>`).join('')}</div>`;
@@ -2549,7 +2585,7 @@ function videoPlan(job, cur){
   if(got && got.sc){ const TL=pvzTimeline(got.sc), idx=vidShots(job.shots, TL);
     if(idx.length){ const a=TL.shots[idx[0]], b=TL.shots[idx[idx.length-1]]; shots=idx.map(i=>TL.shots[i].n); lines=idx.map(i=>({n:TL.shots[i].n, sec:TL.shots[i].sec, text:TL.shots[i].text})); t0=a.t0; sec=Math.round((b.t0+b.sec-a.t0)*100)/100; } }
   const plan={job, piece, text:String(job.text||'').trim().slice(0,700), lines, first, refs:refs.slice(0,8), lost, shots, clipT0:t0, clipSec:sec, duration:Math.max(1,Math.round(Number(job.sec)||sec||5)),
-    aspect: live.format==='16:9'?'16:9':'9:16', model:vidModel('').id, res:'720p', useClip:true, clip:null, clipErr:'', turn:cur};
+    aspect: projFmt(), model:vidModel('').id, res:'720p', useClip:true, clip:null, clipErr:'', turn:cur};
   const e=cur && cur.v_edit;   // то, что пользователь поправил в карточке, важнее выбора гида
   if(e){ const by=u=>(live.assets||[]).find(a=>a.url===u);
     if(typeof e.first==='string') plan.first=e.first ? (by(e.first)||null) : null;
@@ -2647,7 +2683,7 @@ async function vidCaptureClip(view, cv, plan, say){
    Считается на скрытом холсте (720×1280 или 1280×720, MP4, 30 кадров в секунду) и сохраняется на сервере. */
 async function vidRecordClip(plan, sc, say){
   const base=liveServer().replace(/\/$/,''); if(!base) return {err:'upload'};
-  const W=plan.aspect==='16:9'?1280:720, H=plan.aspect==='16:9'?720:1280;
+  const ar=fmtRatio(plan.aspect), ev=x=>Math.round(x/2)*2, W=ar>=1?1280:ev(1280*ar), H=ar>=1?ev(1280/ar):1280;
   const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   cv.style.cssText=`position:fixed;left:0;top:0;width:${W/8}px;height:${H/8}px;opacity:.01;pointer-events:none;z-index:-1`;
   document.body.appendChild(cv);
@@ -2716,12 +2752,13 @@ function vidCheck(plan){
   const m=vidModel(plan.model), info=vidInfo(), out=[], add=(lv,text,en)=>out.push({lv,text,en:en||''});
   if(plan.first) add('ok','Առաջին կադրը հաստատված է։');
   else add('bad','Առաջին կադր չկա։ Ավելացրեք հաստատված հենակետային կադր և նշեք որպես առաջին կադր։','the piece has no approved first key frame (video_json "first" must be the exact label of an approved keyframe)');
-  if(plan.first && plan.first.w && plan.first.h){ const want=plan.aspect==='16:9'?16/9:9/16, have=plan.first.w/plan.first.h;
+  if(plan.first && plan.first.w && plan.first.h){ const want=fmtRatio(plan.aspect), have=plan.first.w/plan.first.h;
     if(Math.abs(have/want-1)>0.04) add('warn',`Առաջին կադրի ձևաչափը (${plan.first.w}×${plan.first.h}) չի համընկնում նախագծի ձևաչափին (${plan.aspect})։`);
     else add('ok',`Ձևաչափը՝ ${plan.aspect}, ինչպես առաջին կադրում։`); }
   if(plan.match && plan.match.match==='no') add('warn','<b>Առաջին կադրը և պրևիզը չեն համընկնում։</b> '+esc(plan.match.note||'')+' Տեսախցիկը կշարժվի ըստ պրևիզի, իսկ նկարը այլ է։ Նախ ուղղեք միզանսցենը կամ կադրը (գրեք ինձ), հետո գեներացրեք։');
   else if(plan.match && plan.match.match==='yes') add('ok','Առաջին կադրի դասավորությունը համընկնում է պրևիզի հետ։');
   else if(plan.match) add('warn','Չկարողացա վստահ համեմատել առաջին կադրը պրևիզի հետ։ Նայեք ինքներդ՝ առարկաները նույն կողմո՞ւմ են։');
+  if(!VID_FMT.includes(plan.aspect)) add('warn',`Տեսամոդելների ձևաչափերի ցանկում ${esc(plan.aspect)} չկա․ տեսանյութի ձևը կվերցվի առաջին կադրից։ Արդյունքի ձևաչափը ստուգեք առաջին կտորի վրա։`);
   if(plan.refs.some(a=>['sheet','look','face'].includes(a.kind))) add('ok','Հերոսի նմուշը կա։');
   else add('warn','Նմուշներում հերոսի թերթ կամ տեսք չկա։ Եթե կտորում հերոս կա՝ ավելացրեք։');
   if(plan.lost.length) add('warn','Չգտա հաստատվածների մեջ՝ '+esc(plan.lost.slice(0,5).map(humanize).join(', '))+'։');
@@ -3055,7 +3092,7 @@ const NODES = {
  },
  async format(id){
   await say('Ո՞ր ֆորմատով։', id);
-  state.format = await ask([{label:'Ուղղահայաց 9:16',small:'հեռախոս, Reels, TikTok',value:'9:16'},{label:'Հորիզոնական 16:9',small:'YouTube, կայք, TV',value:'16:9'}], id);
+  state.format = await ask([{label:'Ուղղահայաց 9:16',small:'հեռախոս, Reels, TikTok',value:'9:16'},{label:'Հորիզոնական 16:9',small:'YouTube, կայք, TV',value:'16:9'},{label:'Քառակուսի 1:1',small:'Instagram-ի գրառում',value:'1:1'},{label:'Դասական 4:3',small:'հին կինո, TV',value:'4:3'},{label:'Լայնէկրան 21:9',small:'կինո, անամորֆոտ',value:'21:9'}], id);
   return ret('style');
  },
  async style(id){
