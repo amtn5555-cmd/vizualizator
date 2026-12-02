@@ -2210,6 +2210,13 @@ async function liveFlow(id){
             if(!cur.video_shown){ sys('🎬 Տեսանյութի գեներացիան այս սերվերում միացված չէ։'); cur.video_shown=true; liveSave(); }
           }
         }
+        if(plan && cur.i_task && cur.i_task.task_id){   // картинка уже запущена и оплачена (страницу обновили): ждём её
+          const im=imgModels().find(m=>m.id===cur.i_task.model) || imgModels()[0];
+          const res = im ? await drawLoop(id, plan, im, cur.i_task) : null;
+          if(res){ cur.image_done = true; liveSave(); r={label:res}; break; }
+          if(cur.i_task){ cur.i_task=null; liveSave(); }
+          continue;
+        }
         if(mplan && cur.m_task && cur.m_task.task_id){   // песня уже запущена и оплачена (страницу обновили): ждём её
           const mm=musicModels().find(m=>m.id===cur.m_task.model) || musicModels()[0] || {id:cur.m_task.model, name:cur.m_task.model_name||''};
           const res = await musicLoop(id, mplan, mm, cur.m_task);
@@ -2468,9 +2475,9 @@ function planCard(plan){
     <ul class="cap" style="margin:4px 0 8px;padding-left:18px">${imgModels().map(m=>`<li>${m.recommended?'⭐ ':''}<b>${esc(m.name)}</b> · ${m.credits} կրեդիտ (${usd(m.credits)}) — ${esc(IMG_WHY[m.id]||'')}</li>`).join('')}</ul>
     </div>`;
 }
-async function drawLoop(id, plan, model){
+async function drawLoop(id, plan, model, task){
   for(;;){
-    const asset = await drawImage(id, plan, model);
+    const asset = await drawImage(id, plan, model, task); task=null;
     if(!asset) return null;
     const others = imgModels().filter(m=>m.id!==model.id);
     const vs = variantsOf(asset.kind, asset.subject);   // все варианты этой темы: выбирают из всех, а не только последний
@@ -2491,13 +2498,20 @@ async function drawLoop(id, plan, model){
     return `(Նկարը՝ ${lab}, պատրաստ է։ Կոճակ սեղմելու փոխարեն օգտատերը գրեց՝) ${r2.label}`;
   }
 }
-async function drawImage(id, plan, model){
+/* Номер задачи рисования сразу пишется в ход разговора (cur.i_task), как у песни и видео: после обновления страницы или сна телефона
+   приложение не запускает и не оплачивает картинку заново, а дожидается уже запущенной. task — уже запущенная задача. */
+async function drawImage(id, plan, model, task){
   const base=liveServer().replace(/\/$/,''); const H={'content-type':'application/json','x-viz-code':liveCode()};
+  const cur=live.turns[live.turns.length-1];
+  const drop=()=>{ if(cur){ cur.i_task=null; liveSave(); } };
+  chat.querySelectorAll('.iwait').forEach(n=>{ const r=n.closest('.row'); if(r) r.remove(); });   // карточка ожидания из сохранённой истории
   const row=document.createElement('div'); row.className='row';
-  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎨 Նկարում եմ… ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)}</span><div class="ph">⏳</div></div></div>`;
+  row.innerHTML=`<div class="ava" style="visibility:hidden"></div><div class="card"><div class="body"><span class="tag">🎨 Նկարում եմ… ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)}</span><div class="ph">⏳</div><div class="cap iwait" style="text-align:center;margin-top:8px"></div></div></div>`;
   chat.appendChild(row); scroll();
+  const note=row.querySelector('.iwait');
   const fail=(msg)=>{ row.remove(); sys('🎨 '+msg); return null; };
-  let d;
+  let d=task;
+  if(!d){
   try{ const r=await fetch(base+'/image',{method:'POST',headers:H,body:JSON.stringify({kind:plan.kind, prompt:plan.job.prompt, refs:plan.refs.map(a=>a.url), aspect:plan.aspect, model:model.id, edit:!!plan.edit})}); d=await r.json().catch(()=>({}));
     if(d.images && live.bal){ live.bal.images=d.images; }
     if(!r.ok || d.error){
@@ -2507,26 +2521,43 @@ async function drawImage(id, plan, model){
       return fail('Չստացվեց · '+(d.error||r.status)+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
     }
   }catch(e){ return fail('Կապի խնդիր · '+e.message); }
+    d={task_id:d.task_id, model_name:d.model_name||model.name, model:model.id, t:Date.now()};
+    if(cur){ cur.i_task=d; liveSave(); }
+  }
+  const began=d.t||Date.now(); let lost=0;
+  const show=()=>{ const sec=Math.max(0,Math.round((Date.now()-began)/1000));
+    note.textContent=`Անցել է ${mmss(sec)}${lost>2?' · կապ չկա, նորից եմ փորձում':''} · սովորաբար մինչև մեկ րոպե։ Նկարը չի կորչի, եթե էջը թարմացնեք։`; };
+  const tick=setInterval(show,1000); show();
+  try{
+  for(;;){
   const t0=Date.now();
-  while(Date.now()-t0 < 240000){
-    await sleep(3000); guard(id);
-    let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); }catch(e){ continue; }
+  while(Date.now()-t0 < 300000){
+    guard(id);
+    let st; try{ const r=await fetch(base+'/image/'+d.task_id,{headers:{'x-viz-code':liveCode()}}); st=await r.json(); lost=0; }catch(e){ lost++; await sleep(3000); continue; }
+    if(st.error==='unknown_task'){ drop(); return fail('Այս նկարի առաջադրանքը սերվերում այլևս չկա։ Գործարկեք նորից։'); }
     if(st.status==='COMPLETED' && st.urls && st.urls.length){
       const u=esc(st.urls[0]);
       const asset={id:d.task_id, kind:plan.kind, subject:plan.subject, url:st.urls[0], approved:false, t:Date.now(), model:d.model_name||model.name, refs:plan.refs.map(a=>a.url), prompt:String((plan.job&&plan.job.prompt)||'').slice(0,2500)};
-      live.assets.push(asset);
+      live.assets.push(asset); if(cur) cur.i_task=null;
       row.querySelector('.card').innerHTML=`<img src="${u}" alt="" style="width:100%;display:block;border-radius:12px 12px 0 0"><div class="body"><span class="tag">🎨 ${esc(KIND_HY[plan.kind]||'')} · ${esc(plan.subject)} · ${esc(d.model_name||model.name)} · ${esc(plan.aspect)} · <a href="${u}" target="_blank" rel="noopener">բացել</a>${st.temporary?' · հղումը գործում է 30 րոպե':''}</span>${plan.refs.length?`<div class="cap">Նմուշներ՝ ${plan.refs.map(a=>esc(KIND_HY[a.kind]+' · '+a.subject)).join(', ')}</div>`:''}</div>`;
       { const bd=row.querySelector('.card .body'); if(bd) bd.insertAdjacentHTML('beforeend', markBtn(asset)); }
       row.querySelector('img').addEventListener('load',scroll); scroll(); updateModeBadge(); liveSave();
       return asset;
     }
     if(st.status==='FAILED'){
+      drop();
       const det=String(st.detail||'');
       if(/content|policy|safety|nsfw|moderat|flagged/i.test(det)) return fail(`Նկարը չստացվեց. ${d.model_name||model.name}-ը մերժեց անվտանգության կանոնների պատճառով։ Փորձեք այլ մոդել կամ մեղմեք նկարագրությունը։`+(det?` (${det.slice(0,160)})`:''));
       return fail('Նկարը չստացվեց'+(det?' · '+det.slice(0,200):'')+' · Փորձեք այլ մոդել ներքևի կոճակով։');
     }
+    await sleep(3000);
   }
-  return fail('Շատ երկար է տևում');
+  // пять минут без результата: задачу не бросаем (она оплачена), спрашиваем, ждать ли дальше
+  note.textContent='Հինգ րոպե անցավ, նկարը դեռ պատրաստ չէ։';
+  const rr=await prompt(id,{options:[{label:'⏳ Սպասել էլի',primary:true},{label:'✖ Չսպասել'}], back:false});
+  if(rr.label!=='⏳ Սպասել էլի'){ drop(); return fail('Դադարեցի սպասել այս նկարին։'); }
+  }
+  } finally { clearInterval(tick); }
 }
 /* ---------- Видео: один кусок ролика через сервер (fal: Kling 4.0 или Seedance 2.5). Платно: только по кнопке с ценой ----------
    Гид присылает задание video_job (кусок, планы превиза, первый кадр, образцы, промпт). Приложение показывает карточку со всеми
