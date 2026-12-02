@@ -175,6 +175,17 @@ footer{border-top:1px solid var(--line);background:var(--bg);padding:10px 12px c
 .hint.open .hsum .car{transform:rotate(180deg)}
 .hint .hdet{display:none;margin-top:6px}
 .hint.open .hdet{display:block}
+#tourOv{position:fixed;inset:0;z-index:9000}
+#tourOv .tfr{position:fixed;border:3px solid #e5352b;border-radius:14px;box-shadow:0 0 0 9999px rgba(30,20,10,.5);pointer-events:none}
+#tourOv .tar{position:fixed;width:26px;pointer-events:none}
+#tourOv .tbb{position:fixed;background:#fff;border-radius:16px;padding:14px 16px 12px;box-shadow:0 8px 30px rgba(30,20,10,.3);font-size:14.5px;line-height:1.45;color:var(--ink,#2a211b)}
+#tourOv .tbb .tex{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:12.5px;color:#8a7d72}
+#tourOv .tbb .tex img{height:110px;border-radius:10px;border:1px solid #e2d9ce}
+#tourOv .tbb .tn{font-size:12px;color:#e5352b;font-weight:700;margin-bottom:4px}
+#tourOv .tbb .tb{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+#tourOv .tbb button{font:inherit;border:0;border-radius:999px;padding:8px 16px;cursor:pointer}
+#tourOv .tbb .tk{background:#e2643f;color:#fff;font-weight:600}
+#tourOv .tbb .ts{background:none;color:#8a7d72;padding:8px 4px}
 .sheet-bg{position:fixed;inset:0;background:rgba(30,20,10,.35);display:none;z-index:20}
 .sheet{position:fixed;left:0;right:0;margin:0 auto;bottom:0;transform:translateY(110%);width:100%;max-width:560px;background:#fff;
   border-radius:22px 22px 0 0;padding:0 18px calc(22px + env(safe-area-inset-bottom));z-index:21;transition:transform .3s;
@@ -520,6 +531,7 @@ function prompt(id, {options=[], own=false, free=false, placeholder='Իմ տար
     box.querySelectorAll('.chip-grid').forEach(g=>{ g.classList.add('measure'); let w=0; for(const c of g.children) w=Math.max(w,c.offsetWidth); g.classList.remove('measure'); if(w) g.style.setProperty('--cw', Math.min(260,Math.max(140,Math.ceil(w)+2))+'px'); });
     fitChoices(box);
     scroll(); autoListen();
+    if(tourFmt && box.isConnected && options.length>1){ tourFmt=false; setTimeout(()=>{ if(box.isConnected) coach(box, 'Այստեղ ընտրում եք, թե <b>ինչ եք ստեղծելու</b>։ Սեղմեք կոճակներից մեկը, իսկ եթե Ձեր տարբերակը ցուցակում չկա, գրեք ներքևի դաշտում։', 0, 0, true); }, 400); }
   });
 }
 /* вопрос с вариантами: всегда есть «Իմ տարբերակը», если вариантов больше одного */
@@ -1872,6 +1884,56 @@ async function liveLoad(){
   if(ok(a) && ok(b)) return (b.t||0)>=(a.t||0) ? b : a;
   return ok(b) ? b : ok(a) ? a : null;
 }
+/* ---------- Знакомство с экраном: красная рамка вокруг настоящей части страницы, стрелка и короткое пояснение ---------- */
+let tourFmt=false;   // после знакомства один раз показать, где выбирается формат нового проекта
+function coach(els, html, n, total, last){
+  els=(Array.isArray(els)?els:[els]).filter(e=>e && e.getClientRects().length);
+  if(!els.length) return Promise.resolve('next');
+  return new Promise(res=>{
+    const ov=document.createElement('div'); ov.id='tourOv';
+    ov.innerHTML=`<div class="tfr"></div><svg class="tar" viewBox="0 0 26 40"><path d="M13 2v32M4 25l9 11 9-11" fill="none" stroke="#e5352b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="tbb">${total?`<div class="tn">${n} / ${total}</div>`:''}<div>${html}</div><div class="tb"><button type="button" class="ts">${last?'':'Բաց թողնել'}</button><button type="button" class="tk">${last?'Հասկանալի է ✓':'Հաջորդը →'}</button></div></div>`;
+    document.body.appendChild(ov);
+    const fr=ov.querySelector('.tfr'), ar=ov.querySelector('.tar'), bb=ov.querySelector('.tbb');
+    const lay=()=>{
+      let l=1e9,t=1e9,r=-1e9,b=-1e9; els.forEach(e=>{ const c=e.getBoundingClientRect(); l=Math.min(l,c.left); t=Math.min(t,c.top); r=Math.max(r,c.right); b=Math.max(b,c.bottom); });
+      const W=innerWidth, H=innerHeight, P=6; l=Math.max(4,l-P); t=Math.max(4,t-P); r=Math.min(W-4,r+P); b=Math.min(H-4,b+P);
+      fr.style.cssText+=`;left:${l}px;top:${t}px;width:${r-l}px;height:${b-t}px`;
+      const bw=Math.min(360,W-24); bb.style.width=bw+'px';
+      const cx=(l+r)/2, bl=Math.max(12,Math.min(W-12-bw,cx-bw/2)); bb.style.left=bl+'px';
+      const ax=Math.max(bl+20,Math.min(bl+bw-20,cx))-13; ar.style.left=ax+'px';
+      const up=(t+b)/2>H/2, bh=bb.offsetHeight;   // рамка в нижней половине — пояснение над ней, стрелка вниз
+      if(up){ bb.style.top=Math.max(8,t-46-bh)+'px'; ar.style.top=(t-43)+'px'; ar.style.transform=''; }
+      else { bb.style.top=Math.min(H-8-bh,b+46)+'px'; ar.style.top=(b+3)+'px'; ar.style.transform='rotate(180deg)'; }
+    };
+    lay(); addEventListener('resize',lay); bb.querySelectorAll('img').forEach(m=>{ m.onload=lay; m.onerror=()=>{ m.parentNode.remove(); lay(); }; });
+    const done=v=>{ removeEventListener('resize',lay); ov.remove(); res(v); };
+    ov.querySelector('.tk').onclick=()=>done('next'); const sk=ov.querySelector('.ts'); if(last) sk.style.visibility='hidden'; else sk.onclick=()=>done('skip');
+  });
+}
+async function uiTour(id){
+  const $=i=>document.getElementById(i);
+  const steps=[
+    [$('stages'), 'Սրանք աշխատանքի <b>ինը քայլերն</b> են՝ սցենարից մինչև մոնտաժ։ Որ քայլում ենք, այն գունավոր է։ Սեղմեք ցանկացածին և կկարդաք, թե ինչ ենք այնտեղ անում։'],
+    [$('stages'), 'Սա օրինակ է. երբ քայլն ավարտված է, վրան <b>✓</b> է հայտնվում։ Սեղմեք այդ քայլին և կտեսնեք արդեն հաստատվածը, օրինակ՝ ստեղծված կերպարներին։<div class="tex"><img src="examples/sheet.jpg" alt=""><span>✓ 2 Կերպարներ<br>հաստատված կերպարի նմուշ</span></div>',
+      ()=>{ const c=curStage; curStage=2; renderStages(); curStage=c; }, ()=>renderStages()],
+    [document.querySelector('footer .inp'), 'Այստեղ եք ինձ <b>պատասխանում</b>։<br>📎՝ կցել լուսանկար, տեսանյութ կամ փաստաթուղթ<br>🎤՝ գրելու փոխարեն խոսել<br>↑՝ ուղարկել'],
+  ];
+  if(live.on && document.querySelector('#hint .hsum')) steps.push([document.querySelector('#hint .hsum'), 'Սա <b>մնացորդն</b> է։<br>🧠՝ քանի դոլար է մնացել ինձ հետ զրույցի համար<br>🎨՝ այսօր էլի քանի նկար կարող եք նկարել<br>💳 fal՝ նկարների և տեսանյութերի հաշվին մնացած գումարը<br>Սեղմեք, և մանրամասները կբացվեն։']);
+  steps.push([[$('vbtn'),$('modeBadge'),document.querySelector('header .restart')], `🔇 <b>Ձայն</b>՝ միացրեք, և ես բարձրաձայն կխոսեմ<br>${esc($('modeBadge').textContent.trim())}՝ կարգավորումներ<br>📁՝ Ձեր <b>նախագծերը</b>. այստեղ նորն եք բացում կամ հնին վերադառնում`]);
+  for(let i=0;i<steps.length;i++){ guard(id); const st=steps[i]; if(st[2]) st[2](); let r; try{ r=await coach(st[0], st[1], i+1, steps.length, i===steps.length-1); } finally { if(st[3]) st[3](); } guard(id); if(r==='skip') return false; }
+  return true;
+}
+function introAsked(){ const it=projList().find(p=>p.id===curProj()); return !!(it && it.intro); }
+function introMark(){ const l=projList(); const it=l.find(p=>p.id===curProj()); if(it){ it.intro=1; projSaveList(l); } }
+/* Новый проект в живом режиме: сначала вопрос, работал ли человек с приложением; «нет» — знакомство с экраном. */
+async function liveIntro(id){
+  if(introAsked()) return;
+  await say('Բարև Ձեզ 👋 Դուք արդեն աշխատե՞լ եք Վիզուալիզատորի հետ։', id);
+  const v=await prompt(id, {options:[{label:'Ոչ, առաջին անգամ',value:0},{label:'Այո, արդեն աշխատել եմ',value:2}], back:false});
+  introMark();
+  if(v.value===0){ await say('Ուրեմն նախ կարճ ցույց տամ, թե էկրանին ինչը որտեղ է։', id); tourFmt=await uiTour(id); }
+}
 function newProject(){ projNew(); closeSheet(); restart(); }
 async function liveFlow(id){
   live.cost=0; live.tok=0; updateModeBadge();
@@ -1880,6 +1942,7 @@ async function liveFlow(id){
   await cloudPull(); guard(id);
   let saved=await liveLoad(); let resume=false;
   if(saved && saved.turns.length===1 && (saved.msgs||[]).length<=2) saved=null;   // в проекте только приветствие — здороваемся заново (по новым правилам)
+  tourFmt=false; if(!saved) await liveIntro(id);
   if(saved){
     Object.assign(live,{msgs:saved.msgs, turns:saved.turns, storyV:saved.storyV||0, lastStory:saved.lastStory||'', cost:saved.cost||0, tok:saved.tok||0,
       notes:saved.notes||{}, assets:saved.assets||[], videos:saved.videos||[], format:saved.format||'', title:saved.title||'', previzOk:!!saved.previzOk}); showTitle();
@@ -2762,6 +2825,7 @@ const NODES = {
   return state.exp===2 ? 'tourShort' : 'tour';
  },
  async tour(id){
+  await say('Նախ կարճ ցույց տամ, թե էկրանին ինչը որտեղ է։', id); await uiTour(id);
   await say('Հիանալի է, ուրեմն սկզբում կարճ ցույց տամ ամբողջ ճանապարհը։ Ցանկացած AI-տեսանյութ պատրաստվում է <b>9 քայլով</b>, ինչպես իսկական կինոյում.', id);
   await card(`<div class="body" style="padding-bottom:0"><span class="tag">Ճանապարհ՝ գաղափարից մինչև հոլովակ</span></div><ul class="road">${
     STAGES.map((s,i)=>`<li class="tap" onclick="openStage(${i})"><div class="ic">${s.ic}</div><div style="flex:1"><div class="t">${i+1}. ${s.t}</div><div class="d">${s.d}</div></div><div class="chev">›</div></li>`).join('')}</ul>`, id);
