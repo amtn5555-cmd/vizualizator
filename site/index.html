@@ -1056,7 +1056,7 @@ async function describeMissing(){
 }
 async function liveCall(){
   await describeMissing(); ensureCodes();
-  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint()].filter(Boolean).join(' '), look: lookPlates(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
+  const r = await fetch(liveServer(), { method:'POST', headers:{'content-type':'application/json','x-viz-code':liveCode()}, body: JSON.stringify({messages: msgsForSend(live.msgs), typed: !!live.typed, assets: live.assets.filter(a=>a.approved).map(assetLine), drafts: draftList().map(d=>d.label+' ('+(d.a.code?'№'+d.a.code+', ':'')+(d.a.model||'')+(oldDraft(d.a)?', older version, replaced by the approved '+d.a.kind+':'+d.a.subject:'')+')'), hint: [refHint(), blockHint(), videoHint(), sheetHint()].filter(Boolean).join(' '), look: lookPlates(), format: live.format||'', previz:{scheme:(live.assets||[]).some(a=>a.approved&&a.kind==='scheme'), ok:!!live.previzOk}}) });
   const d = await r.json().catch(()=>({}));
   if(!r.ok || d.error) throw new Error((d.error||'http')+(d.status?' '+d.status:'')+(d.detail?' · '+d.detail:''));
   if(d.cost!=null) addUsd(d.cost, d.usage); else addCost(d.usage, d.model); live.tier=d.tier||''; if(d.balance){ live.bal={...d.balance, images: d.balance.images || (live.bal && live.bal.images)}; updateModeBadge(); }
@@ -1602,6 +1602,22 @@ function refHint(){
     const s=String(a.subject||'').toLowerCase().trim(); if(s.length>=3 && t.includes(s)) add(a,'«'+a.subject+'»'); }
   return out.length ? 'Pictures the user\'s last message mentions (found by the app): '+out.slice(0,8).join('; ')+'. If the user asks to take such a picture as a reference, to show it from other sides or to change it, it is exactly this picture: use its label' : '';
 }
+/* У героя утверждён облик в рост, а листа из трёх видов (спереди без головы, сзади, лицо) нет: гид обязан сделать лист, а он иногда шёл дальше. */
+/* Герои с утверждённым обликом, но без утверждённого листа. Пользователь может сам отказаться от листа словами («без листа», «առանց թերթի»): тогда герой отмечается и больше не числится. */
+function sheetOwed(){
+  const A=(live.assets||[]).filter(a=>a.approved), sh=new Set(A.filter(a=>a.kind==='sheet').map(a=>a.subject));
+  const looks=A.filter(a=>a.kind==='look' && !sh.has(a.subject) && !a.noSheet);
+  if(looks.length){ const m=[...(live.msgs||[])].reverse().find(x=>x.role==='user');
+    const t=m ? (typeof m.content==='string' ? m.content : (m.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ')).replace(/\([^)]*\)/g,' ') : '';
+    if(/առանց թերթ|թերթ\S* (պետք չէ|չեմ ուզում|մի արա)|без лист|лист\S* не (нужен|надо|делай)|no sheet|without (a |the )?sheet|skip the sheet/i.test(t)){ looks.forEach(a=>{ a.noSheet=true; }); return []; } }
+  return looks.map(a=>a.subject);
+}
+function sheetHint(){
+  const t=(live.turns||[])[(live.turns||[]).length-1]; if(t && Number(t.stage)>3.5) return '';   // в давно ушедших вперёд проектах не напоминаем на каждом ходу
+  const ok=k=>new Set((live.assets||[]).filter(a=>a.approved && a.kind===k).map(a=>a.subject));
+  const need=sheetOwed(); if(!need.length) return '';
+  return 'Heroes with an approved LOOK but NO approved SHEET yet: '+need.slice(0,6).join(', ')+'. The sheet (three panels: headless front, full back, face close-up) is obligatory: propose image_job kind sheet for '+need[0]+' in this reply (uses look:'+need[0]+' and face:'+need[0]+'), unless the user is right now correcting that hero\'s face or look. Do not go to another hero or to the next stage before the sheet is approved.';
+}
 /* Сайт не смог запустить картинку из последнего ответа гида: говорим гиду причину, иначе он предлагает ту же картинку снова и снова. */
 function blockHint(){
   const t=(live.turns||[])[(live.turns||[]).length-1]; if(!t || !t.blocked) return '';
@@ -1617,7 +1633,25 @@ function draftList(){
   return out;
 }
 /* Черновик, нарисованный раньше утверждённой картинки той же темы: это прежняя версия, гиду её брать нельзя. */
-function oldDraft(a){ const L=live.assets||[], i=L.indexOf(a); return L.some((x,j)=>j>i && x.approved && x.kind===a.kind && x.subject===a.subject); }
+function oldDraft(a){ const L=live.assets||[], i=L.indexOf(a); return L.some((x,j)=>j!==i && x.approved && x.kind===a.kind && x.subject===a.subject); }
+/* Все нарисованные варианты одной темы (вид + имя) по порядку рисования, с ярлыком «вид:имя#N». */
+function variantsOf(kind, subject){ const L=live.assets||[]; return picLabels().filter(p=>/#\d+$/.test(p.label) && p.a.kind===kind && p.a.subject===subject).sort((x,y)=>L.indexOf(x.a)-L.indexOf(y.a)); }
+/* Картинки-варианты, которые пользователь назвал по коду в последнем сообщении: «№22», «вариант 22», «տարբերակ 22» или одно число. */
+function userCodeAssets(){
+  const m=[...(live.msgs||[])].reverse().find(x=>x.role==='user'); if(!m) return [];
+  const t=(typeof m.content==='string' ? m.content : (m.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ')).replace(/\(Written by the app:[^)]*\)/g,' ').toLowerCase();
+  const out=[], add=n=>{ const a=byCode(n); if(a && a.kind!=='photo' && a.kind!=='track' && !out.includes(a)) out.push(a); };
+  for(const x of t.matchAll(/(?:№|\bn°?|\bno\.?|номер|number|вариант|variant|կոդ|տարբերակ|\bid)\s*(\d{1,4})(?![.,]?\d)/g)) add(x[1]);
+  const own=t.replace(/^\s*\([^)]*\)\s*/,''); const b=/^\s*#?(\d{1,4})\s*(?:-?[ըն])?[.!։]?\s*$/.exec(own); if(b) add(b[1]);
+  return out;
+}
+/* Пользователь сам выбрал вариант (кнопкой-картинкой или номером): он и становится утверждённым, остальные варианты темы снимаются. */
+function approveAsset(a){
+  live.assets.forEach(x=>{ if(x.kind===a.kind && x.subject===a.subject) x.approved=false; });
+  a.approved=true; live.userApproved=a.kind+':'+a.subject; liveSave();
+  sys(`✅ Հաստատված է՝ №${a.code} · ${KIND_HY[a.kind]||a.kind} · ${a.subject}`);
+  return `(Օգտատերը հաստատեց նկարը՝ ${a.kind}:${a.subject} (№${a.code})։ Այժմ այն հաստատված նմուշ է։)`;
+}
 /* Все картинки проекта с их «ярлыками», как их видит гид: вид:герой#N (и вид:герой — для утверждённой, photo:имя — для фото). */
 function picLabels(){
   const n={}, out=[]; ensureCodes();
@@ -1675,6 +1709,15 @@ function applyApprove(t, lock){
   const own=adoptPhoto(lab);
   if(own){ if(t.image_job && t.image_job.kind===own.kind && t.image_job.subject===own.subject) t.image_done=true; return true; }
   const sameJob=x=>{ if(t.image_job && t.image_job.kind===x.kind && String(t.image_job.subject||'').trim()===x.subject) t.image_done=true; };
+  { // гид написал код («№22») или пользователь в последнем сообщении назвал код варианта этой темы: берём именно его, а не «последнюю»
+    const cm=/№\s*(\d{1,4})/.exec(lab); let pa=cm && byCode(cm[1]); if(pa && (pa.kind==='photo'||pa.kind==='track')) pa=null;
+    const topic=lab.replace(/\s*\(№\s*\d+\)\s*$/,'').replace(/#\d+$/,'').trim();
+    const named=userCodeAssets(); const un=named.find(a=>a.kind+':'+a.subject===topic) || (!pa && /^№\s*\d+$/.test(lab) ? null : (!topic.includes(':') && named.length===1 ? named[0] : null));
+    if(un) pa=un;
+    if(pa){ if(!pa.approved){ live.assets.forEach(x=>{ if(x.kind===pa.kind && x.subject===pa.subject) x.approved=false; }); pa.approved=true;
+        sys(`✅ Հաստատված է՝ №${pa.code} · ${KIND_HY[pa.kind]||pa.kind} · ${pa.subject}${pa.model?' · '+pa.model:''}`); }
+      sameJob(pa); return true; }
+  }
   const ds=draftList(); let d=ds.find(x=>x.label===lab);
   // ярлык без номера у темы, где утверждённая картинка уже есть, значит её саму: старый черновик на её место не ставим
   const now=!d && (live.assets||[]).find(x=>x.approved && x.kind!=='photo' && x.kind!=='track' && x.kind+':'+x.subject===lab);
@@ -2168,6 +2211,10 @@ function jobPlan(job){
   if(job.kind==='keyframe' && !live.previzOk) return {missing:'Հենակետային կադրերը նկարում ենք պրևիզից հետո։ Միզանսցենը հաստատված է, հիմա՝ 3D պրևիզը։'};
   if(job.kind==='look' && !appr('face',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի դեմքը, հետո՝ տեսքը հագուստով։`};
   if(job.kind==='sheet' && !appr('look',subj)) return {missing:`Նախ պետք է հաստատել «${subj}»-ի տեսքը հագուստով, հետո՝ թերթը։`};
+  { // порядок этапа героев держит само приложение: пока у героя есть облик, но нет листа, другое не рисуем (его же лицо, облик и лист можно)
+    const owed=sheetOwed().filter(h=>!(h===subj && ['face','look','sheet'].includes(job.kind)));
+    if(owed.length && ['face','look','location','prop'].includes(job.kind)) return {missing:`Նախ պետք է պատրաստել «${owed[0]}»-ի թերթը՝ առջևից առանց գլխի, հետևից և դեմքը մոտիկից։ Հետո կշարունակենք։ Եթե թերթ չեք ուզում, գրեք «առանց թերթի»։`};
+  }
   // приписку в скобках и код гид мог скопировать вместе с ярлыком, а мог дать один код («№14»)
   let need=(job.uses||[]).map(u=>{ u=String(u).replace(/\s*\[.*$/,'').replace(/\s*\(№\s*\d+\)\s*$/,'').trim();
     const m=/^№\s*(\d+)$/.exec(u); if(m){ const a=byCode(m[1]); return a ? a.kind+':'+a.subject : ''; } return u; }).filter(Boolean);
@@ -2333,7 +2380,11 @@ async function drawLoop(id, plan, model){
     const asset = await drawImage(id, plan, model);
     if(!asset) return null;
     const others = imgModels().filter(m=>m.id!==model.id);
-    const r2 = await prompt(id,{options:[{label:APPROVE_LABEL,primary:true},{label:redoLabel(model,true)}].concat(others.map(m=>({label:redoLabel(m,false)}))), own:true, free:true, back:false, placeholder:'Ինչ փոխել նկարում…'});
+    const vs = variantsOf(asset.kind, asset.subject);   // все варианты этой темы: выбирают из всех, а не только последний
+    if(vs.length>1) await say(`Այս նկարի արդեն <b>${vs.length} տարբերակ</b> կա։ Ահա բոլորը. ո՞րն եք վերցնում։ Կարող եք սեղմել նկարին կամ գրել համարը։`, id);
+    const r2 = await prompt(id,{options:(vs.length>1 ? vs.map(v=>({label:'✅ Հաստատել '+v.label})) : [{label:APPROVE_LABEL,primary:true}]).concat([{label:redoLabel(model,true)}], others.map(m=>({label:redoLabel(m,false)}))), own:true, free:true, back:false, placeholder: vs.length>1 ? 'Համարը կամ ինչ փոխել…' : 'Ինչ փոխել նկարում…'});
+    { const hit = vs.find(v=>r2.label==='✅ Հաստատել '+v.label) || (()=>{ const m=/^\s*(?:№|#|n°?|no\.?|номер|вариант|կոդ|տարբերակ)?\s*(\d{1,4})\s*(?:-?[ըն])?[.!։]?\s*$/i.exec(r2.label); const a=m&&byCode(m[1]); return a ? vs.find(v=>v.a===a) : null; })();
+      if(hit) return approveAsset(hit.a); }
     if(r2.label===APPROVE_LABEL){
       live.assets.forEach(a=>{ if(a.kind===asset.kind && a.subject===asset.subject) a.approved=false; });
       asset.approved=true; live.userApproved=asset.kind+':'+asset.subject; liveSave();
